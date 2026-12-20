@@ -1,0 +1,14 @@
+{
+  "name": "studymode",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Study Mode v4 — Epistemic Learning Workbench (study-core + 3-pane Web GUI + DSH Harness Relay)",
+  "scripts": {
+    "start": "node core-server.mjs",
+    "test": "node tests/p0-regression.mjs && node tests/forge-verify.mjs && node tests/forge-integrity.mjs && node tests/kb-roundtrip.mjs && node tests/mcp-sse-loop.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

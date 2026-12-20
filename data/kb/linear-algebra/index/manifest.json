@@ -1,0 +1,15 @@
+{
+  "course_id": "linear-algebra",
+  "title": "高等代数（v4 样板知识包）",
+  "subtitle": "用于验证三栏工作台、认识论账本与跨 Agent MCP 协同",
+  "unit_count": 4,
+  "updated_at": "2026-12-19T10:24:04.868Z",
+  "chapters": [
+    {
+      "id": "ch01",
+      "title": "第一章 特殊矩阵与特殊线性变换",
+      "file": "ch01_special_matrices.md",
+      "pages": "p21-p24"
+    }
+  ]
+}

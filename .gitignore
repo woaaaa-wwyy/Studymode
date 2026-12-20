@@ -1,0 +1,12 @@
+.env
+node_modules/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+data/server.pid
+data/.active-context.json
+data/kb/*
+!data/kb/linear-algebra
+data/ledger/*
+!data/ledger/linear-algebra

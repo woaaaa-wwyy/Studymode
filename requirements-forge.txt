@@ -1,0 +1,2 @@
+# 仅在加工新 PDF 教材（运行 forge/stage1_parse.py 或 forge/stage1_mineru.py）时需要安装
+pymupdf>=1.24.0

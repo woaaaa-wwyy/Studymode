@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Study v4 · 专业课学习工作台</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <strong>Study v4</strong>
+      <span class="brand-sub">专业课学习工作台</span>
+    </div>
+    <div class="topbar-controls">
+      <label class="ctrl">
+        <span>课程</span>
+        <select id="courseSelect"></select>
+      </label>
+      <label class="ctrl">
+        <span>章节</span>
+        <select id="navSelect"></select>
+      </label>
+      <div class="harness-bar">
+        <div class="mode-switch" role="group" aria-label="AI 调用模式">
+          <button id="modeApiBtn" class="mode-pill active" title="中栏直接调用 OpenAI 兼容 API 对话">API 直连</button>
+          <button id="modeMcpBtn" class="mode-pill" title="中栏作为 MCP 同步面板，与 DSH / AGY / Codex / Claude 联动">MCP 伴随</button>
+        </div>
+        <span id="harnessDot" class="status-dot online" title="AI 模式连接状态"></span>
+        <span id="harnessLabel" class="harness-label">API 直连就绪</span>
+        <select id="sessionSelect" class="session-select hidden" title="选择活跃的 DSH 会话"></select>
+        <button id="refreshHarnessBtn" class="btn-ghost hidden" title="重新检测会话">刷新</button>
+        <button id="companionModeBtn" class="btn-ghost" title="折叠或展开中栏，方便与外部客户端并排显示">折叠中栏</button>
+        <a href="/forge.html" class="btn-ghost" style="text-decoration:none;" title="打开独立的 KB Forge 教材加工工坊（PDF 切页 / 视觉 OCR / 质检入库）">📚 教材加工</a>
+        <button id="aiConfigBtn" class="btn-secondary" title="打开系统设置（API 直连 / MCP 配置 / 布局）">⚙ 设置</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="settingsTitle">⚙ 工作台设置</h3>
+        <button id="closeAiConfigBtn" class="btn-ghost" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <section class="settings-sec">
+          <h4>1. API 直连模型配置</h4>
+          <p class="settings-desc">默认推荐 <strong>硅基流动</strong>（1 个 Key 同时覆盖研读对话 + 扫描版教材 OCR）；也支持一键切换 DeepSeek 官方、阿里云百炼或本地 Ollama（免 Key）。Key 仅保存在本机浏览器 localStorage，留空时读取服务端 <code>.env</code>。</p>
+          <div class="settings-grid">
+            <label>服务商预设
+              <select id="cfgProviderPreset">
+                <option value="siliconflow">硅基流动 SiliconFlow（默认推荐·一站式）</option>
+                <option value="deepseek">DeepSeek 官方 API</option>
+                <option value="dashscope">阿里云百炼 DashScope</option>
+                <option value="ollama">Ollama 本地离线（免 API Key）</option>
+                <option value="lmstudio">LM Studio 本地（免 API Key）</option>
+                <option value="custom">自定义 OpenAI 兼容接口</option>
+              </select>
+            </label>
+            <label>Base URL<input id="cfgBaseUrl" type="text" placeholder="https://api.siliconflow.cn/v1" /></label>
+            <label>模型名称<input id="cfgModel" type="text" list="modelPresets" placeholder="deepseek-ai/DeepSeek-V4.1-Flash" /></label>
+            <datalist id="modelPresets">
+              <option value="deepseek-ai/DeepSeek-V4.1-Flash"></option>
+              <option value="deepseek-ai/DeepSeek-V4-Pro"></option>
+              <option value="deepseek-ai/DeepSeek-V3.2"></option>
+              <option value="deepseek-chat"></option>
+              <option value="deepseek-reasoner"></option>
+              <option value="qwen-plus"></option>
+              <option value="qwen2.5:7b"></option>
+            </datalist>
+            <label>API Key<input id="cfgApiKey" type="password" placeholder="sk-... / pk-...（本地 Ollama 可留空）" /></label>
+          </div>
+          <div class="settings-actions">
+            <button id="saveAiConfigBtn" class="btn-primary">保存 API 配置</button>
+            <button id="clearApiKeyBtn" class="btn-ghost">清除本地 Key</button>
+          </div>
+        </section>
+
+        <section class="settings-sec">
+          <h4>2. MCP 伴随接入配置（DSH / AGY / Codex / Claude）</h4>
+          <p class="settings-desc">在「MCP 伴随」模式下，网页划词与问题会实时写入本地共享上下文，外部 Agent 调用 <code>study_get_active_context</code> 读取、调用 <code>study_record_epistemic</code> 写回记录后右侧通过 SSE 自动刷新。</p>
+          <div class="settings-actions">
+            <button id="copyMcpSnippetBtn" class="btn-secondary">复制标准 MCP JSON（AGY / Claude / Codex）</button>
+            <button id="copyDshMcpBtn" class="btn-secondary">复制 DSH YAML（cordis.patch.yml）</button>
+          </div>
+        </section>
+
+        <section class="settings-sec">
+          <h4>3. 界面布局偏好</h4>
+          <div class="settings-actions">
+            <label class="inline-check"><input id="chkCollapseMid" type="checkbox" /> 折叠中栏（两栏精简视图，方便并排摆放外部对话窗口）</label>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <main id="workspaceGrid" class="workspace">
+    <!-- Left Pane: Navigable Reader -->
+    <section class="pane pane-reader">
+      <div class="pane-header">
+        <h2 id="readerTitle">导向文档</h2>
+        <div class="reader-tools">
+          <input id="unitSearchInput" type="search" placeholder="检索逻辑单元…" />
+        </div>
+      </div>
+      <div id="unitSearchResults" class="search-drawer hidden"></div>
+      <article id="readerBody" class="reader-body"></article>
+      <nav class="read-tools" aria-label="阅读导航">
+        <button class="btn-tiny" id="readBack" disabled>↶ 返回原处</button>
+        <span id="readProgress"></span>
+        <button class="btn-tiny" id="readPrev" disabled>上一节</button>
+        <button class="btn-tiny" id="readNext" disabled>下一节</button>
+      </nav>
+    </section>
+
+    <!-- Middle Pane: Harness Dialogue & Workbench -->
+    <section class="pane pane-chat">
+      <div class="pane-header">
+        <h2>AI 辅助研读</h2>
+        <span id="sseStatus" class="pill-muted">同步中</span>
+      </div>
+      <div id="contextBanner" class="context-banner hidden">
+        <div class="context-banner-top">
+          <span id="contextMeta" class="context-meta"></span>
+          <button id="clearContextBtn" class="btn-tiny">清除上下文</button>
+        </div>
+        <blockquote id="contextQuote" class="context-quote"></blockquote>
+      </div>
+      <div id="chatMessages" class="chat-messages">
+        <div class="empty-hint">
+          选中左侧任意段落或公式，点击浮动操作条即可带锚点发起追问；API 直连可在当前课程提问，MCP 伴随会同步阅读位置并复制提问内容。
+        </div>
+      </div>
+      <div class="chat-composer">
+        <div class="composer-actions">
+          <select id="actionModeSelect" class="mode-select">
+            <option value="probe">追问与拆解 (probe)</option>
+            <option value="stress-test">反例压力测试 (stress-test)</option>
+            <option value="recut">换一种切法 (recut)</option>
+            <option value="verify">推导/代码核验 (verify)</option>
+          </select>
+          <button id="copyEnvelopeBtn" class="btn-secondary" title="复制完整认识论上下文包到剪贴板，贴入任意 Harness">复制上下文包</button>
+        </div>
+        <textarea id="chatInput" rows="3" placeholder="输入你的问题、直觉冲突或待验证猜想… (Ctrl+Enter 发送)"></textarea>
+        <div class="composer-footer">
+          <span id="harnessHint" class="hint-text"></span>
+          <button id="sendChatBtn" class="btn-primary">发送提问</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Pane: Epistemic Ledger -->
+    <section class="pane pane-ledger">
+      <div class="pane-header">
+        <h2>学习记录</h2>
+        <button id="toggleAddFormBtn" class="btn-secondary">+ 新增条目</button>
+      </div>
+      <nav class="ledger-tabs" role="tablist">
+        <button class="tab active" data-tab="cuts">Cuts <span class="count" id="count-cuts">0</span></button>
+        <button class="tab" data-tab="suspensions">Suspensions <span class="count" id="count-suspensions">0</span></button>
+        <button class="tab" data-tab="scopes">Scopes <span class="count" id="count-scopes">0</span></button>
+        <button class="tab" data-tab="artifacts">Artifacts <span class="count" id="count-artifacts">0</span></button>
+      </nav>
+      <div id="ledgerFormHost" class="ledger-form hidden"></div>
+      <div id="ledgerList" class="ledger-list"></div>
+    </section>
+  </main>
+
+  <!-- Floating Selection Toolbar -->
+  <div id="selectionBar" class="selection-bar hidden">
+    <button data-sel="ask">提问</button>
+    <button data-sel="suspension">存疑</button>
+    <button data-sel="cut">记录判断</button>
+    <button data-sel="scope">记录边界</button>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

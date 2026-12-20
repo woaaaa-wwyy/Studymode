@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KB Forge · 教材资料加工工坊</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    body { background: #f8fafc; overflow-y: auto; height: auto; }
+    .forge-wrap { max-width: 1080px; margin: 20px auto 48px; padding: 0 20px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(15,23,42,.04); }
+    .card h2 { margin: 0 0 10px; font-size: 16px; color: #0f172a; }
+    .sub { margin: 0 0 14px; font-size: 12.5px; color: #64748b; line-height: 1.5; }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; font-size: 12.5px; font-weight: 600; color: #334155; }
+    .field input, .field select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; background: #fff; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .toc-box { max-height: 240px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; background: #f8fafc; margin-bottom: 12px; }
+    .toc-item { padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; display: flex; justify-content: space-between; color: #1e293b; }
+    .toc-item:hover { background: #e0f2fe; color: #0369a1; }
+    .log-box { background: #0f172a; color: #e2e8f0; font-family: Consolas, monospace; font-size: 12px; padding: 12px; border-radius: 8px; min-height: 220px; max-height: 360px; overflow-y: auto; white-space: pre-wrap; line-height: 1.5; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e2e8f0; color: #334155; }
+    .badge.running { background: #dbeafe; color: #1d4ed8; }
+    .badge.done { background: #dcfce7; color: #15803d; }
+    .badge.error { background: #fee2e2; color: #b91c1c; }
+    @media (max-width: 860px) { .forge-wrap { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <strong>KB Forge</strong>
+      <span class="brand-sub">教材资料加工工坊（Markdown + 图片索引标准）</span>
+    </div>
+    <div class="topbar-controls">
+      <a href="/" class="btn-secondary" style="text-decoration:none;">← 返回学习工作台</a>
+    </div>
+  </header>
+
+  <main class="forge-wrap">
+    <section class="card">
+      <h2>1. 选择源 PDF 与章节范围</h2>
+      <p class="sub">一次性把扫描版或文字版教材加工为「干净 Markdown + 图片索引 + 轻量语义单元」，与日常学习完全解耦。</p>
+      <div class="field">
+        <label>本地 PDF 路径</label>
+        <div style="display:flex;gap:8px;">
+          <input id="pdfPath" style="flex:1;" type="text" placeholder="C:\Users\...\高等数学.pdf" />
+          <button id="inspectBtn" class="btn-secondary">读取目录 TOC</button>
+        </div>
+      </div>
+      <div id="tocBox" class="toc-box hidden"></div>
+
+      <div class="row2">
+        <div class="field"><label>课程 ID（英文）</label><input id="courseId" type="text" placeholder="tongji-linalg" /></div>
+        <div class="field"><label>课程显示名称</label><input id="courseTitle" type="text" placeholder="线性代数（同济第七版）" /></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>章节 ID</label><input id="chapter" type="text" value="ch01" /></div>
+        <div class="field"><label>物理页码范围（如 70-75）</label><input id="pages" type="text" placeholder="70-75" /></div>
+      </div>
+      <div class="field"><label>章节标题</label><input id="chapterTitle" type="text" placeholder="第3章 §2 矩阵的秩" /></div>
+
+      <div class="field">
+        <label>解析引擎（均可输出统一 KB Pack v1 标准）</label>
+        <select id="engine">
+          <option value="qwen-vl" selected>OpenAI 兼容视觉 OCR + No-Rewrite（默认推荐：硅基流动 1 个 Key 全通）</option>
+          <option value="mineru">MinerU v4 云端版面引擎（扫描版图表精切，需 MinerU 90天 Token）</option>
+          <option value="mineru-zip">导入已下载的 MinerU 结果 ZIP（零 API 额度·离线导入）</option>
+        </select>
+      </div>
+      <div id="ocrProviderWrap">
+        <div class="field">
+          <label>视觉 OCR 服务商预设</label>
+          <select id="ocrProvider">
+            <option value="inherit" selected>复用工作台主设置（默认·硅基流动 Qwen3-VL-8B）</option>
+            <option value="siliconflow">硅基流动 SiliconFlow（Qwen/Qwen3-VL-8B-Instruct）</option>
+            <option value="dashscope">阿里云百炼 DashScope（qwen2.5-vl-7b-instruct）</option>
+            <option value="ollama">Ollama 本地离线（qwen2.5vl:7b，免 API Key）</option>
+            <option value="custom">自定义 OpenAI Vision 接口</option>
+          </select>
+        </div>
+        <div id="ocrCustomRow" class="row2 hidden">
+          <div class="field"><label>OCR Base URL</label><input id="ocrBaseUrl" type="text" placeholder="http://127.0.0.1:11434/v1" /></div>
+          <div class="field"><label>OCR API Key（本地 Ollama 留空）</label><input id="ocrApiKey" type="password" placeholder="留空则复用主 Key 或本地免 Key" /></div>
+        </div>
+      </div>
+      <div id="mineruTokenRow" class="field hidden">
+        <label>MinerU API Token（留空则读取 .env 中的 MINERU_API_TOKEN）</label>
+        <input id="mineruToken" type="password" placeholder="在 mineru.net/apiManage/token 免费申请（有效期 90 天）" />
+      </div>
+      <div id="mineruZipRow" class="row2 hidden">
+        <div class="field"><label>MinerU 结果 ZIP 本地路径</label><input id="mineruZip" type="text" placeholder="C:\Users\...\mineru_result.zip" /></div>
+        <div class="field"><label>起始物理页偏移量</label><input id="pageOffset" type="number" value="0" /></div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label>视觉 OCR 模型</label>
+          <input id="ocrModel" type="text" value="Qwen/Qwen3-VL-8B-Instruct" />
+        </div>
+        <div class="field">
+          <label>语义索引模型（No-Rewrite）</label>
+          <input id="llmModel" type="text" value="deepseek-ai/DeepSeek-V4.1-Flash" />
+        </div>
+      </div>
+      <div style="display:flex;gap:14px;align-items:center;margin:8px 0 14px;">
+        <label class="inline-check"><input id="forceOcr" type="checkbox" checked /> 强制视觉 OCR（忽略 PDF 烂文字层）</label>
+        <label class="inline-check">窗口页数 <input id="windowSize" type="number" min="1" max="4" value="3" style="width:52px;padding:3px 6px;" /></label>
+      </div>
+      <button id="startBtn" class="btn-primary" style="width:100%;padding:10px;">开始加工并质检入库</button>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="margin:0;">2. 流水线进度与质检报告</h2>
+        <span id="jobBadge" class="badge">idle</span>
+      </div>
+      <p class="sub">支持页级 <code>ocr_cache.json</code> 断点续跑；自动校验页码锚点、图片引用与公式闭合。</p>
+      <div id="logBox" class="log-box">等待启动加工任务…</div>
+      <div id="reportBox" style="margin-top:12px;"></div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const getLocalCfg = () => { try { return JSON.parse(localStorage.getItem('study_v4_ai_cfg') || '{}'); } catch { return {}; } };
+
+    $('inspectBtn').addEventListener('click', async () => {
+      const pdf = $('pdfPath').value.trim();
+      if (!pdf) return alert('请先填写本地 PDF 路径');
+      $('inspectBtn').disabled = true;
+      $('inspectBtn').textContent = '读取中…';
+      try {
+        const res = await fetch('/api/forge/inspect', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pdf }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '读取失败');
+        const box = $('tocBox');
+        box.classList.remove('hidden');
+        if (!data.toc || !data.toc.length) {
+          box.innerHTML = `<div style="font-size:12px;color:#64748b;">共 ${data.page_count} 页（无内嵌目录，请手动填写页码范围）</div>`;
+        } else {
+          box.innerHTML = `<div style="font-size:12px;color:#64748b;margin-bottom:6px;">共 ${data.page_count} 页 · 点击任意章节自动填入页码（建议单次先试 6–10 页）</div>` +
+            data.toc.map((t, idx) => `<div class="toc-item" data-pg="${t.page}-${Math.min(t.end_page, t.page + 5)}" data-title="${t.title.replace(/"/g,'&quot;')}" data-idx="${idx+1}">
+              <span style="padding-left:${(t.level-1)*14}px;">${t.title}</span>
+              <span style="color:#64748b;">p${t.page}–p${t.end_page}</span>
+            </div>`).join('');
+          box.querySelectorAll('.toc-item').forEach((el) => {
+            el.addEventListener('click', () => {
+              $('pages').value = el.dataset.pg;
+              $('chapterTitle').value = el.dataset.title;
+            });
+          });
+        }
+      } catch (e) { alert(e.message); }
+      finally { $('inspectBtn').disabled = false; $('inspectBtn').textContent = '读取目录 TOC'; }
+    });
+
+    const OCR_PRESETS = {
+      siliconflow: { base: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen3-VL-8B-Instruct' },
+      dashscope: { base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen2.5-vl-7b-instruct' },
+      ollama: { base: 'http://127.0.0.1:11434/v1', model: 'qwen2.5vl:7b' },
+    };
+
+    $('engine').addEventListener('change', () => {
+      const e = $('engine').value;
+      $('ocrProviderWrap').classList.toggle('hidden', e !== 'qwen-vl');
+      $('mineruTokenRow').classList.toggle('hidden', e !== 'mineru');
+      $('mineruZipRow').classList.toggle('hidden', e !== 'mineru-zip');
+    });
+
+    $('ocrBaseUrl').addEventListener('input', () => { $('ocrApiKey').value = ''; });
+    $('ocrProvider').addEventListener('change', () => {
+      $('ocrApiKey').value = '';
+      const p = $('ocrProvider').value;
+      $('ocrCustomRow').classList.toggle('hidden', p === 'inherit');
+      if (OCR_PRESETS[p]) {
+        $('ocrBaseUrl').value = OCR_PRESETS[p].base;
+        $('ocrModel').value = OCR_PRESETS[p].model;
+      } else if (p === 'inherit') {
+        $('ocrBaseUrl').value = '';
+        $('ocrApiKey').value = '';
+        $('ocrModel').value = 'Qwen/Qwen3-VL-8B-Instruct';
+      }
+    });
+
+    $('startBtn').addEventListener('click', async () => {
+      const local = getLocalCfg();
+      const useCustomOcr = $('ocrProvider').value !== 'inherit';
+      const payload = {
+        engine: $('engine').value,
+        pdf: $('pdfPath').value.trim(),
+        mineruToken: $('mineruToken').value.trim() || undefined,
+        mineruZip: $('mineruZip').value.trim() || undefined,
+        pageOffset: Number($('pageOffset').value) || 0,
+        courseId: $('courseId').value.trim(),
+        courseTitle: $('courseTitle').value.trim(),
+        chapter: $('chapter').value.trim(),
+        chapterTitle: $('chapterTitle').value.trim(),
+        pages: $('pages').value.trim(),
+        forceOcr: $('forceOcr').checked,
+        windowSize: Number($('windowSize').value) || 3,
+        ocrModel: $('ocrModel').value.trim(),
+        ocrBaseUrl: useCustomOcr ? ($('ocrBaseUrl').value.trim() || undefined) : undefined,
+        ocrApiKey: useCustomOcr ? ($('ocrApiKey').value.trim() || undefined) : undefined,
+        model: $('llmModel').value.trim(),
+        baseUrl: local.baseUrl || undefined,
+        apiKey: local.apiKey || undefined,
+      };
+      const res = await fetch('/api/forge/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || '启动失败');
+      pollJob();
+    });
+
+    async function pollJob() {
+      const res = await fetch('/api/forge/job');
+      const { job } = await res.json();
+      const badge = $('jobBadge');
+      badge.className = `badge ${job.status}`;
+      badge.textContent = job.status === 'running' ? `running (${job.stage})` : job.status;
+      $('logBox').textContent = (job.logs && job.logs.length) ? job.logs.join('\n') : '等待启动加工任务…';
+      $('logBox').scrollTop = $('logBox').scrollHeight;
+      if (job.status === 'done' && job.report) {
+        const r = job.report;
+        const box = $('reportBox');
+        const good = r.status === 'clean';
+        const issues = r.unit_integrity_issues || [];
+        box.style.color = good ? '#166534' : '#92400e';
+        box.textContent = (good ? '质检通过' : '已加工，需复核') + ' · ' +
+          r.unit_count + ' 个单元 · ' + r.figure_count + ' 张插图 · ' +
+          issues.length + ' 条索引问题 · ' + (r.missing_assets || []).length + ' 个缺失资源 · ' +
+          (r.latex_delimiter_warnings || []).length + ' 条公式告警。';
+        if (issues.length) {
+          const detail = document.createElement('p');
+          detail.textContent = issues.slice(0, 5).map(i => i.unit_id + ' / ' +
+            (i.issue === 'invalid_model_index' ? '模型输出异常，已保留逐页索引' : i.issue)).join('；');
+          box.append(detail);
+        }
+        const link = document.createElement('a');
+        link.href = '/';
+        link.textContent = '去工作台打开 →';
+        link.onclick = () => localStorage.setItem('study_v4_last_course', job.courseId);
+        box.append(link);
+      } else {
+        $('reportBox').textContent = job.status === 'error' ? '加工出错：' + job.error : '';
+      }
+      if (job.status === 'running') setTimeout(pollJob, 1500);
+    }
+    pollJob();
+  </script>
+</body>
+</html>

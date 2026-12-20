@@ -1,0 +1,1 @@
+{"id":"sus-20261219102404-23fdf51e","question":"为什么「任意方阵 = 对称 + 反对称」在域特征为 2 时会失效？","tension":"公式里出现了 1/2，平时默认在实数域或复数域上完全没注意这个前提。","status":"open","resolution_note":"","anchors":["p21"],"author":"user","created_at":"2026-12-19T10:24:04.878Z","updated_at":"2026-12-19T10:24:04.878Z"}
