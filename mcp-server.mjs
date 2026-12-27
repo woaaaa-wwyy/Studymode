@@ -413,6 +413,11 @@ process.stdin.on('data', (chunk) => {
 
 function drainBuffer() {
   while (buffer.length > 0) {
+    let lead = 0;
+    while (lead < buffer.length && (buffer[lead] === 0x0d || buffer[lead] === 0x0a)) lead++;
+    if (lead > 0) buffer = buffer.slice(lead);
+    if (buffer.length === 0) return;
+
     const head = buffer.slice(0, 64).toString('utf8');
     if (/^Content-Length:/i.test(head)) {
       useContentLength = true;
@@ -426,14 +431,22 @@ function drainBuffer() {
       if (buffer.length < bodyStart + len) return;
       const raw = buffer.slice(bodyStart, bodyStart + len).toString('utf8');
       buffer = buffer.slice(bodyStart + len);
-      try { handleRequest(JSON.parse(raw)); } catch { /* ignore malformed */ }
+      try {
+        handleRequest(JSON.parse(raw));
+      } catch {
+        sendMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+      }
     } else {
       const nl = buffer.indexOf('\n');
       if (nl === -1) return;
       const line = buffer.slice(0, nl).toString('utf8').trim();
       buffer = buffer.slice(nl + 1);
       if (!line) continue;
-      try { handleRequest(JSON.parse(line)); } catch { /* ignore malformed */ }
+      try {
+        handleRequest(JSON.parse(line));
+      } catch {
+        sendMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+      }
     }
   }
 }

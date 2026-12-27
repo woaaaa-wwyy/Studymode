@@ -135,6 +135,22 @@ async function main() {
   assert.equal(typeof r3.neighbor_context.after, 'string');
   console.log('[PASS] 4. MCP strict anchor/unit localization & bounded p22 window');
 
+  // 5. Ledger edge cases: updateCut string parts & multiline artifact frontmatter
+  const edgeCheck = JSON.parse(
+    await runNodeScript(`
+      import { addCut, updateCut, saveArtifact, readArtifact } from './core/ledger.mjs';
+      const c = addCut('stress-course', { title: '边界切分', parts: 'A, B' });
+      const u = updateCut('stress-course', c.id, { parts: 'X，Y\\nZ' });
+      const a = saveArtifact('stress-course', { title: '第一行\\n第二行', body: '正文' });
+      const r = readArtifact('stress-course', a.file);
+      console.log(JSON.stringify({ parts: u.parts, title: r.meta.title, body: r.body.trim() }));
+    `)
+  );
+  assert.deepEqual(edgeCheck.parts, ['X', 'Y', 'Z']);
+  assert.equal(edgeCheck.title, '第一行 第二行');
+  assert.equal(edgeCheck.body, '正文');
+  console.log('[PASS] 5. updateCut string parts & multiline frontmatter round-trip');
+
   fs.rmSync(tmpRoot, { recursive: true, force: true });
   console.log('ALL P0 REGRESSION TESTS PASSED.');
 }

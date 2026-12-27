@@ -32,6 +32,15 @@ export function listCuts(courseId) {
   return readJsonl(ledgerFile(courseId, 'cuts'));
 }
 
+function parseCutParts(raw) {
+  return Array.isArray(raw)
+    ? raw.map((p) => String(p).trim()).filter(Boolean)
+    : String(raw || '')
+        .split(/[,，\n]/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+}
+
 export function addCut(courseId, input) {
   return mutateJsonl(ledgerFile(courseId, 'cuts'), (rows) => {
     const now = new Date().toISOString();
@@ -39,12 +48,7 @@ export function addCut(courseId, input) {
       id: makeId('cut'),
       title: String(input.title || '').trim() || '未命名切分',
       axis: String(input.axis || '').trim(),
-      parts: Array.isArray(input.parts)
-        ? input.parts.map((p) => String(p).trim()).filter(Boolean)
-        : String(input.parts || '')
-            .split(/[,，\n]/)
-            .map((p) => p.trim())
-            .filter(Boolean),
+      parts: parseCutParts(input.parts),
       rationale: String(input.rationale || '').trim(),
       anchors: normalizeAnchors(input.anchors),
       supersedes: input.supersedes || null,
@@ -67,7 +71,7 @@ export function updateCut(courseId, id, patch) {
       ...cur,
       ...(patch.title !== undefined ? { title: String(patch.title).trim() } : {}),
       ...(patch.axis !== undefined ? { axis: String(patch.axis).trim() } : {}),
-      ...(patch.parts !== undefined ? { parts: Array.isArray(patch.parts) ? patch.parts : cur.parts } : {}),
+      ...(patch.parts !== undefined ? { parts: parseCutParts(patch.parts) } : {}),
       ...(patch.rationale !== undefined ? { rationale: String(patch.rationale).trim() } : {}),
       ...(patch.anchors !== undefined ? { anchors: normalizeAnchors(patch.anchors) } : {}),
       ...(patch.verified !== undefined ? { verified: Boolean(patch.verified) } : {}),
@@ -243,17 +247,21 @@ export function saveArtifact(courseId, input) {
   return readArtifact(courseId, filename);
 }
 
+function cleanMetaLine(val) {
+  return String(val || '').replace(/[\r\n]+/g, ' ').trim();
+}
+
 function buildArtifactMarkdown({ id, title, kind, author, verified, sourceMessage, anchors, now, body }) {
   const lines = [
     '---',
     `id: ${id}`,
-    `title: ${title}`,
-    `kind: ${kind}`,
+    `title: ${cleanMetaLine(title)}`,
+    `kind: ${cleanMetaLine(kind)}`,
     `author: ${author}`,
     `verified: ${verified}`,
   ];
-  if (sourceMessage) lines.push(`source_message: ${sourceMessage}`);
-  lines.push(`anchors: [${anchors.join(', ')}]`, `updated_at: ${now}`, '---', '', body, '');
+  if (sourceMessage) lines.push(`source_message: ${cleanMetaLine(sourceMessage)}`);
+  lines.push(`anchors: [${anchors.map(cleanMetaLine).join(', ')}]`, `updated_at: ${now}`, '---', '', body, '');
   return lines.join('\n');
 }
 

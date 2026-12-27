@@ -39,19 +39,24 @@ export function makeId(prefix) {
 export function withFileLock(targetPath, fn, { timeoutMs = 5000, staleMs = 15000 } = {}) {
   ensureDir(path.dirname(targetPath));
   const lockPath = `${targetPath}.lock`;
+  const lockToken = `${process.pid}:${crypto.randomBytes(4).toString('hex')}`;
   const deadline = Date.now() + timeoutMs;
   let fd = null;
 
   while (fd === null) {
     try {
       fd = fs.openSync(lockPath, 'wx');
-      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }), 'utf8');
+      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, token: lockToken, at: Date.now() }), 'utf8');
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
       try {
         const stat = fs.statSync(lockPath);
         if (Date.now() - stat.mtimeMs > staleMs) {
-          fs.unlinkSync(lockPath);
+          const staleRaw = fs.readFileSync(lockPath, 'utf8');
+          const stat2 = fs.statSync(lockPath);
+          if (stat2.mtimeMs === stat.mtimeMs && fs.readFileSync(lockPath, 'utf8') === staleRaw) {
+            fs.unlinkSync(lockPath);
+          }
           continue;
         }
       } catch {
@@ -72,7 +77,10 @@ export function withFileLock(targetPath, fn, { timeoutMs = 5000, staleMs = 15000
     return fn();
   } finally {
     try { fs.closeSync(fd); } catch { /* ignore */ }
-    try { fs.unlinkSync(lockPath); } catch { /* ignore */ }
+    try {
+      const current = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      if (current.token === lockToken) fs.unlinkSync(lockPath);
+    } catch { /* ignore */ }
   }
 }
 

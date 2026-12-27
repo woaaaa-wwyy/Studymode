@@ -42,7 +42,7 @@ const DEFAULT_LLM_BASE = process.env.STUDY_LLM_BASE || 'https://api.siliconflow.
 const DEFAULT_LLM_MODEL = process.env.STUDY_LLM_MODEL || 'deepseek-ai/DeepSeek-V4.1-Flash';
 
 function isLocalBaseUrl(url) {
-  return /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(String(url || '').trim());
+  return /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\])(:\d+)?(\/|$)/i.test(String(url || '').trim());
 }
 
 function sameOrigin(a, b) {
@@ -108,6 +108,12 @@ function broadcast(eventName, payload) {
   }
 }
 
+setInterval(() => {
+  for (const res of sseClients) {
+    try { res.write(': keepalive\n\n'); } catch { sseClients.delete(res); }
+  }
+}, 30000).unref();
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -117,9 +123,18 @@ function sendJson(res, status, data) {
   res.end(body);
 }
 
+const MAX_BODY_BYTES = 10 * 1024 * 1024;
+
 async function readBody(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > MAX_BODY_BYTES) {
+      throw Object.assign(new Error('Request body too large'), { status: 413 });
+    }
+    chunks.push(chunk);
+  }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
   try {
@@ -216,7 +231,12 @@ const dsh = new DshRelayClient();
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
-    const pathname = decodeURIComponent(url.pathname);
+    let pathname;
+    try {
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      return sendJson(res, 400, { error: 'Malformed URL encoding' });
+    }
     const method = req.method || 'GET';
 
     // --- SSE Live Updates ---
@@ -229,6 +249,7 @@ const server = http.createServer(async (req, res) => {
       res.write(`event: hello\ndata: ${JSON.stringify({ ok: true, studyRoot: STUDY_ROOT })}\n\n`);
       sseClients.add(res);
       req.on('close', () => sseClients.delete(res));
+      res.on('error', () => sseClients.delete(res));
       return;
     }
 
