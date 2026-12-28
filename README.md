@@ -2,13 +2,31 @@
 
 [![Node.js 20+](https://img.shields.io/badge/node-20%2B-brightgreen.svg)](#二30-秒本地启动宝宝式步骤)
 [![Zero npm Dependencies](https://img.shields.io/badge/npm%20dependencies-0%20zero%20install-blue.svg)](#二30-秒本地启动宝宝式步骤)
+[![Windows Portable](https://img.shields.io/badge/Windows%20Portable-34%20MB%20免安装-0078D6.svg)](https://github.com/woaaaa-wwyy/Studymode/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **零第三方 npm 依赖**的本地专业课精读与认知账本（Epistemic Ledger）工作台：
+- **Windows 绿色便携桌面版（推荐新手）**：直接前往 [Releases](https://github.com/woaaaa-wwyy/Studymode/releases/latest) 下载 `Studymode-Portable.zip`（约 34 MB，内置 Node.js 运行时），**无需安装 Node.js、无需命令行**，解压双击 `Studymode.exe` 即刻弹出无地址栏的独立桌面窗口，关闭窗口自动回收后台服务。
 - **三栏精读界面**：左侧读教材（支持 LaTeX 数学公式渲染、页码锚点定位、划词引用），中间与 AI 深度研读，右侧自动沉淀概念切分（Cut）、悬置问题（Suspension）、适用边界（Scope）与手算反例（Artifact）。
 - **双模式随时切换**：支持 **API 直连**（硅基流动 / DeepSeek / 阿里云百炼 / 本地 Ollama），也支持 **MCP 伴随模式**（零额外 API 费用，直接把你正在用的 AI 编程助手接入工作台，SSE 实时双向同步）。
 - **独立教材加工台（`/forge.html`）**：支持把自己的 PDF 教材（文字版 / 扫描版）一键加工成结构化离线知识包（**KB Pack Standard v1**），入库后永久离线可用。
 - **开箱自带示例课**：仓库内置零版权风险的原创《线性代数》示例章节（`linear-algebra`，不含任何第三方版权教材扫描件），下载即可直接体验完整功能。
+
+---
+
+## 零、最简上手：Windows 绿色便携桌面版（免装 Node.js，解压双击即用）
+
+如果你只想在 Windows 电脑上直接体验，不想装 Node.js 也不想碰命令行：
+
+1. 前往本仓库 [Releases 页面](https://github.com/woaaaa-wwyy/Studymode/releases/latest)，下载 **`Studymode-Portable.zip`**（约 34 MB）。
+2. 将压缩包**完整解压**到任意文件夹（不要单独把 `Studymode.exe` 拖出来）。
+3. 双击 **`Studymode.exe`**：
+   - 无黑框命令行窗口，自动启动本地服务并弹出独立桌面学习窗口；
+   - 默认内置《线性代数》示例课，端口被占用时会自动避让；
+   - 关闭窗口后，后台 `node.exe` 服务会自动退出，不留常驻进程。
+4. 你的教材和所有学习笔记依然明文保存在旁边的 `data/` 文件夹里，随时可备份、可迁移。点右上角 **「⚙ 设置」** 即可填入硅基流动 / DeepSeek / 本地 Ollama。
+
+> 💡 如果你使用的是 macOS / Linux，或者想自己定制源码、接入 MCP 伴随模式，请继续看下方步骤。
 
 ---
 
