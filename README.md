@@ -123,7 +123,7 @@ cd Studymode
      ```
      保存 `.env` 后重启 `node core-server.mjs` 即可生效。
 
-> 💡 同样支持 **DeepSeek 官方**（`https://api.deepseek.com/v1`）、**阿里云百炼** 或任何 OpenAI 兼容接口，只需把 `STUDY_LLM_BASE`、`STUDY_LLM_MODEL`、`STUDY_LLM_KEY` 换成对应服务商即可。
+> 💡 同样内置一键预设支持 **豆包 / 火山方舟 Ark**（`https://ark.cn-beijing.volces.com/api/v3`，**无需在本机安装豆包客户端**，在火山方舟控制台申请 API Key 并填入 `doubao-seed-1-6-250615` 或自己的接入点 `ep-xxxx`，视觉识图可选 `doubao-1-5-vision-pro-32k-250115`）、**DeepSeek 官方**（`https://api.deepseek.com/v1`）、**阿里云百炼** 或任何 OpenAI 兼容接口。
 
 ---
 
@@ -139,9 +139,9 @@ cd Studymode
 
 ---
 
-### 方案 C：MCP 伴随模式（复用你已有的 AI 助手，0 额外 API 额度）
+### 方案 C：MCP 伴随模式（复用 WorkBuddy / AGY / Codex / Claude / Cursor，0 额外 API 额度）
 
-如果你正在使用 **Antigravity / Claude Desktop / Cursor / Codex / DeepSeek Harness (DSH)**，可以直接把 Studymode 作为标准 `stdio` MCP 工具挂进去：
+如果你正在使用 **WorkBuddy / Antigravity / Claude Desktop / Cursor / Codex / DeepSeek Harness (DSH)**，可以直接把 Studymode 作为标准 `stdio` MCP 工具挂进去（在工作台右上角「⚙ 设置」中点击 **「复制标准 MCP JSON」** 即可一键粘贴进 WorkBuddy 的 MCP 配置页）：
 
 1. 在你的 AI 客户端的 MCP 配置文件中添加以下内容（把 `/你的本机绝对路径/Studymode` 替换成你实际解压/克隆的目录，Windows 路径请用双反斜杠 `\\` 或正斜杠 `/`）：
 

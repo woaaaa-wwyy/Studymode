@@ -1521,11 +1521,12 @@ if ($('chkCollapseMid')) {
 }
 
 const PROVIDER_PRESETS = {
-  siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V4.1-Flash' },
-  deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  dashscope: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  ollama: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b' },
-  lmstudio: { baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model' },
+  siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V4.1-Flash', visionModel: 'Qwen/Qwen2.5-VL-72B-Instruct' },
+  doubao: { baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seed-1-6-250615', visionModel: 'doubao-1-5-vision-pro-32k-250115' },
+  deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', visionModel: '' },
+  dashscope: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', visionModel: 'qwen-vl-max' },
+  ollama: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b', visionModel: 'qwen2.5vl:7b' },
+  lmstudio: { baseUrl: 'http://127.0.0.1:1234/v1', model: 'local-model', visionModel: '' },
 };
 
 $('cfgBaseUrl').addEventListener('input', () => { $('cfgApiKey').value = ''; });
@@ -1536,6 +1537,7 @@ if ($('cfgProviderPreset')) {
     if (!p) return;
     $('cfgBaseUrl').value = p.baseUrl;
     $('cfgModel').value = p.model;
+    if ($('cfgVisionModel') && p.visionModel !== undefined) $('cfgVisionModel').value = p.visionModel;
   });
 }
 
@@ -1580,7 +1582,7 @@ $('copyMcpSnippetBtn').addEventListener('click', async () => {
     },
   }, null, 2);
   await navigator.clipboard.writeText(snippet).catch(() => {});
-  toast('已复制标准 MCP JSON（适用于 AGY / Claude / Codex）');
+  toast('已复制标准 MCP JSON（适用于 WorkBuddy / AGY / Codex / Claude）');
 });
 $('copyDshMcpBtn').addEventListener('click', async () => {
   const yaml = `- id: mcp-study-v4\n  name: "@deepseek-ai/dsh-mcp-client"\n  config:\n    serverName: study_v4\n    transport: stdio\n    command: node\n    args:\n      - "<path-to-study-v4>/mcp-server.mjs"`;

@@ -53,6 +53,7 @@
             <label>服务商预设
               <select id="cfgProviderPreset">
                 <option value="siliconflow">硅基流动 SiliconFlow（默认推荐·一站式）</option>
+                <option value="doubao">豆包 / 火山方舟 Ark（免装客户端）</option>
                 <option value="deepseek">DeepSeek 官方 API</option>
                 <option value="dashscope">阿里云百炼 DashScope</option>
                 <option value="ollama">Ollama 本地离线（免 API Key）</option>
@@ -66,6 +67,8 @@
               <option value="deepseek-ai/DeepSeek-V4.1-Flash"></option>
               <option value="deepseek-ai/DeepSeek-V4-Pro"></option>
               <option value="deepseek-ai/DeepSeek-V3.2"></option>
+              <option value="doubao-seed-1-6-250615"></option>
+              <option value="doubao-1-5-pro-32k-250115"></option>
               <option value="deepseek-chat"></option>
               <option value="deepseek-reasoner"></option>
               <option value="qwen-plus"></option>
@@ -75,6 +78,7 @@
             <datalist id="visionPresets">
               <option value="Qwen/Qwen2.5-VL-72B-Instruct"></option>
               <option value="Pro/Qwen/Qwen2.5-VL-72B-Instruct"></option>
+              <option value="doubao-1-5-vision-pro-32k-250115"></option>
               <option value="Qwen/Qwen3-VL-32B-Instruct"></option>
               <option value="Qwen/Qwen3-VL-8B-Instruct"></option>
               <option value="qwen2.5vl:7b"></option>
@@ -88,10 +92,10 @@
         </section>
 
         <section class="settings-sec">
-          <h4>2. MCP 伴随接入配置（DSH / AGY / Codex / Claude）</h4>
-          <p class="settings-desc">在「MCP 伴随」模式下，网页划词与问题会实时写入本地共享上下文，外部 Agent 调用 <code>study_get_active_context</code> 读取、调用 <code>study_record_epistemic</code> 写回记录后右侧通过 SSE 自动刷新。</p>
+          <h4>2. MCP 伴随接入配置（WorkBuddy / AGY / Codex / Claude / DSH）</h4>
+          <p class="settings-desc">在「MCP 伴随」模式下，网页划词、拍图原图与教材质检申请会实时写入本地共享上下文，WorkBuddy / AGY / Codex / Claude 调用 <code>study_get_active_context</code> 即可直接读取（含原生图片），调用 <code>study_record_epistemic</code> 写回后右侧通过 SSE 自动刷新。</p>
           <div class="settings-actions">
-            <button id="copyMcpSnippetBtn" class="btn-secondary">复制标准 MCP JSON（AGY / Claude / Codex）</button>
+            <button id="copyMcpSnippetBtn" class="btn-secondary">复制标准 MCP JSON（WorkBuddy / AGY / Codex / Claude）</button>
             <button id="copyDshMcpBtn" class="btn-secondary">复制 DSH YAML（cordis.patch.yml）</button>
           </div>
         </section>

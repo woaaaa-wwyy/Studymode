@@ -6,6 +6,7 @@ export function isPackId(value) {
 export function providerKey(base, env = process.env) {
   const keys = {
     'https://api.siliconflow.cn': env.SILICONFLOW_API_KEY,
+    'https://ark.cn-beijing.volces.com': env.ARK_API_KEY || env.DOUBAO_API_KEY,
     'https://api.openai.com': env.OPENAI_API_KEY,
     'https://api.deepseek.com': env.DEEPSEEK_API_KEY,
   };
