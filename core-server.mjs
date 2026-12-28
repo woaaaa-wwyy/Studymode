@@ -32,6 +32,13 @@ import {
   listArtifacts,
   readArtifact,
   saveArtifact,
+  addNote,
+  updateNote,
+  deleteCut,
+  deleteSuspension,
+  deleteScope,
+  deleteNote,
+  deleteArtifact,
   addRelation,
   addPinned,
 } from './core/ledger.mjs';
@@ -374,9 +381,33 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (method === 'POST' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/artifacts$/))) {
-      const art = saveArtifact(m[1], await readBody(req));
-      broadcast('ledger:update', { courseId: m[1], kind: 'artifacts', item: art });
+      const art = saveArtifact(decodeURIComponent(m[1]), await readBody(req));
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'artifacts', item: art });
       return sendJson(res, 201, { artifact: art });
+    }
+
+    if (method === 'POST' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/notes$/))) {
+      const item = addNote(decodeURIComponent(m[1]), await readBody(req));
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'notes', item });
+      return sendJson(res, 201, { item });
+    }
+
+    if (method === 'PATCH' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/notes\/([^/]+)$/))) {
+      const item = updateNote(decodeURIComponent(m[1]), decodeURIComponent(m[2]), await readBody(req));
+      if (!item) return sendJson(res, 404, { error: 'Note not found' });
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'notes', item });
+      return sendJson(res, 200, { item });
+    }
+
+    if (method === 'DELETE' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/(cuts|suspensions|scopes|notes|artifacts)\/([^/]+)$/))) {
+      const course = decodeURIComponent(m[1]);
+      const kind = m[2];
+      const target = decodeURIComponent(m[3]);
+      const deleter = { cuts: deleteCut, suspensions: deleteSuspension, scopes: deleteScope, notes: deleteNote, artifacts: deleteArtifact }[kind];
+      const removed = deleter ? deleter(course, target) : null;
+      if (!removed) return sendJson(res, 404, { error: `${kind} item not found` });
+      broadcast('ledger:update', { courseId: course, kind, deleted: target });
+      return sendJson(res, 200, { ok: true, deleted: removed });
     }
 
     if (method === 'POST' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/relations$/))) {
@@ -508,6 +539,7 @@ const server = http.createServer(async (req, res) => {
         recut: '当前模式【换一种切法】：跳出教材默认叙述顺序，给出另一种等价或更直观的认知视角与对照。',
         verify: '当前模式【推导与判题核验】：逐行检查学生的推理步骤，区分“思路正确但笔误”与“前置概念缺失”，指出具体出错步。',
         'kb-qa': '当前模式【教材内容质检与修订申请】：学生怀疑当前教材段落存在解析错误（公式识别错漏、重复页眉混入、跨页断句、误裁废图或逻辑切分不合理）。请先明确指出问题所在，再给出可直接替换进教材 Markdown 的修订稿（标准 LaTeX 公式），不要敷衍。',
+        free: '当前模式【自由对话】：不受固定教学套路限制，按学生要求自由讨论、发散、总结、举例子或记随手提醒。',
       };
       const modeHint = modeInstructions[body.action] || modeInstructions.probe;
       const promptProfile = getPromptProfile();
@@ -524,6 +556,7 @@ const server = http.createServer(async (req, res) => {
         '   - {"kind":"suspension","question":"悬置问题","tension":"直觉冲突","anchors":["p21"]}\n' +
         '   - {"kind":"scope","claim":"命题","valid_domain":"成立前提","failure_modes":["失效情形"],"counterexamples":["反例"],"anchors":["p22"]}\n' +
         '   - {"kind":"artifact","title":"产物标题","artifact_kind":"derivation|counterexample|note","body":"含LaTeX公式的Markdown正文","anchors":["p22"]}\n' +
+        '   - {"kind":"note","tag":"提醒|错题|灵感|待办|随手记","title":"简短标题","body":"自由小记正文","anchors":["p22"]}\n' +
         '   - 可选关联现有卡片：{"kind":"relation","from_id":"$last","to_id":"已有卡片ID","relation":"supports|resolves|refutes|derived_from|supersedes","note":"关联说明"}\n' +
         '   （普通追问不需要强制沉淀，仅在学生要求或确有高价值结论时输出该代码块。）';
 
@@ -606,6 +639,17 @@ const server = http.createServer(async (req, res) => {
                 lastCreatedId = item.id;
                 recorded.push({ tab: 'artifacts', id: item.id, title: item.title });
                 broadcast('ledger:update', { courseId, kind: 'artifacts', item });
+              } else if (k === 'note') {
+                const item = addNote(courseId, {
+                  tag: act.tag || '随手记',
+                  title: act.title || '',
+                  body: act.body || act.content || '',
+                  anchors,
+                  author: 'ai',
+                });
+                lastCreatedId = item.id;
+                recorded.push({ tab: 'notes', id: item.id, title: item.title || `[${item.tag}]` });
+                broadcast('ledger:update', { courseId, kind: 'notes', item });
               } else if (k === 'relation') {
                 const fromId = act.from_id === '$last' ? lastCreatedId : act.from_id;
                 const toId = act.to_id === '$last' ? lastCreatedId : act.to_id;

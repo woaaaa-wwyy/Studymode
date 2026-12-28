@@ -475,6 +475,7 @@ async function loadLedger() {
   $('count-suspensions').textContent = state.ledger.suspensions.length;
   $('count-scopes').textContent = state.ledger.scopes.length;
   $('count-artifacts').textContent = state.ledger.artifacts.length;
+  if ($('count-notes')) $('count-notes').textContent = (state.ledger.notes || []).length;
   renderLedger();
 }
 
@@ -485,9 +486,9 @@ function renderAnchorsHtml(anchors = []) {
 }
 
 function findLedgerTarget(id) {
-  for (const tab of ['cuts', 'suspensions', 'scopes', 'artifacts']) {
+  for (const tab of ['cuts', 'suspensions', 'scopes', 'artifacts', 'notes']) {
     const hit = (state.ledger[tab] || []).find((x) => x.id === id);
-    if (hit) return { tab, label: hit.title || hit.question || hit.claim || id };
+    if (hit) return { tab, label: hit.title || hit.question || hit.claim || hit.body?.slice(0, 24) || id };
   }
   return null;
 }
@@ -546,12 +547,12 @@ function jumpToLedgerCard(targetTab, targetId) {
 function openInlineRelationPicker(cardEl, fromId) {
   const existing = cardEl.querySelector('.rel-inline-form');
   if (existing) { existing.remove(); return; }
-  const tabLabels = { cuts: 'Cut 切分', suspensions: 'Suspension 存疑', scopes: 'Scope 边界', artifacts: 'Artifact 产物' };
-  const groups = ['cuts', 'suspensions', 'scopes', 'artifacts']
+  const tabLabels = { cuts: 'Cut 切分', suspensions: 'Suspension 存疑', scopes: 'Scope 边界', artifacts: 'Artifact 产物', notes: '随手记' };
+  const groups = ['cuts', 'suspensions', 'scopes', 'artifacts', 'notes']
     .map((t) => {
       const opts = (state.ledger[t] || [])
         .filter((x) => x.id !== fromId)
-        .map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(shortLabel(x.title || x.question || x.claim || x.id, 30))}</option>`)
+        .map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(shortLabel(x.title || x.question || x.claim || x.body || x.id, 30))}</option>`)
         .join('');
       return opts ? `<optgroup label="${tabLabels[t]}">${opts}</optgroup>` : '';
     })
@@ -623,6 +624,7 @@ function renderLedger() {
             <div class="card-head-actions">
               <button class="btn-tiny" data-edit-tab="cuts" data-edit-id="${escapeHtml(c.id)}">编辑</button>
               <button class="btn-tiny" data-link-from="${escapeHtml(c.id)}">+ 关联</button>
+              <button class="btn-tiny" data-del-tab="cuts" data-del-key="${escapeHtml(c.id)}">删除</button>
             </div>
           </div>
           <div class="card-body">${renderMarkdown(md)}</div>
@@ -644,6 +646,7 @@ function renderLedger() {
             <div class="card-head-actions">
               <button class="btn-tiny" data-edit-tab="suspensions" data-edit-id="${escapeHtml(s.id)}">编辑</button>
               <button class="btn-tiny" data-link-from="${escapeHtml(s.id)}">+ 关联</button>
+              <button class="btn-tiny" data-del-tab="suspensions" data-del-key="${escapeHtml(s.id)}">删除</button>
             </div>
           </div>
           <div class="card-body">${renderMarkdown(md)}</div>
@@ -668,6 +671,7 @@ function renderLedger() {
             <div class="card-head-actions">
               <button class="btn-tiny" data-edit-tab="scopes" data-edit-id="${escapeHtml(sc.id)}">编辑</button>
               <button class="btn-tiny" data-link-from="${escapeHtml(sc.id)}">+ 关联</button>
+              <button class="btn-tiny" data-del-tab="scopes" data-del-key="${escapeHtml(sc.id)}">删除</button>
             </div>
           </div>
           <div class="card-body">${renderMarkdown(md)}</div>
@@ -684,6 +688,7 @@ function renderLedger() {
             <div class="card-head-actions">
               <button class="btn-tiny" data-edit-tab="artifacts" data-edit-id="${escapeHtml(a.id)}" data-edit-file="${escapeHtml(a.file)}">编辑</button>
               <button class="btn-tiny" data-link-from="${escapeHtml(a.id)}">+ 关联</button>
+              <button class="btn-tiny" data-del-tab="artifacts" data-del-key="${escapeHtml(a.file)}">删除</button>
             </div>
           </div>
           <div class="card-body" data-art-body="${escapeHtml(a.file)}">${renderMarkdown(a.preview || '')}</div>
@@ -692,6 +697,23 @@ function renderLedger() {
             <button class="btn-tiny" data-open-art="${escapeHtml(a.file)}">展开全文</button>
             ${renderAnchorsHtml(a.anchors)}${renderRelationsHtml(a.id)}
           </div>
+        </div>`
+      )
+      .join('');
+  } else if (tab === 'notes') {
+    host.innerHTML = items
+      .map(
+        (n) => `<div class="card" id="card-${escapeHtml(n.id)}">
+          <div class="card-head">
+            <div class="card-title"><span class="pill-muted">${escapeHtml(n.tag || '随手记')}</span> ${escapeHtml(n.title || '')}</div>
+            <div class="card-head-actions">
+              <button class="btn-tiny" data-edit-tab="notes" data-edit-id="${escapeHtml(n.id)}">编辑</button>
+              <button class="btn-tiny" data-link-from="${escapeHtml(n.id)}">+ 关联</button>
+              <button class="btn-tiny" data-del-tab="notes" data-del-key="${escapeHtml(n.id)}">删除</button>
+            </div>
+          </div>
+          <div class="card-body">${renderMarkdown(n.body || '')}</div>
+          <div class="card-meta">${renderAnchorsHtml(n.anchors)}${renderRelationsHtml(n.id)}</div>
         </div>`
       )
       .join('');
@@ -709,6 +731,18 @@ function renderLedger() {
     btn.addEventListener('click', () => {
       const cardEl = btn.closest('.card');
       if (cardEl) openInlineRelationPicker(cardEl, btn.dataset.linkFrom);
+    });
+  });
+  host.querySelectorAll('[data-del-key]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('确认删除这条学习记录吗？（关联关系也会同步清理）')) return;
+      try {
+        await api(`/api/ledger/${encodeURIComponent(state.courseId)}/${btn.dataset.delTab}/${encodeURIComponent(btn.dataset.delKey)}`, { method: 'DELETE' });
+        await loadLedger();
+        toast('已删除卡片');
+      } catch (err) {
+        toast(`删除失败：${err.message}`);
+      }
     });
   });
   host.querySelectorAll('[data-edit-id]').forEach((btn) => {
@@ -759,6 +793,14 @@ function renderLedger() {
         } catch (err) {
           toast(`读取产物全文失败：${err.message}`);
         }
+      } else if (editTab === 'notes') {
+        openLedgerForm('notes', {
+          editingId: item.id,
+          tag: item.tag || '随手记',
+          title: item.title || '',
+          body: item.body || '',
+          anchors: (item.anchors || []).join(', '),
+        });
       }
     });
   });
@@ -816,7 +858,8 @@ function renderLedgerForm() {
   const d = state.formDraft || {};
   const anchors = d.anchors || '';
   const isEdit = Boolean(d.editingId);
-  const submitLabel = isEdit ? '保存修改' : `保存 ${state.activeTab === 'cuts' ? 'Cut' : state.activeTab === 'suspensions' ? 'Suspension' : state.activeTab === 'scopes' ? 'Scope' : 'Artifact'}`;
+  const tabNameMap = { cuts: 'Cut', suspensions: 'Suspension', scopes: 'Scope', artifacts: 'Artifact', notes: '随手记' };
+  const submitLabel = isEdit ? '保存修改' : `保存 ${tabNameMap[state.activeTab] || '条目'}`;
 
   if (state.activeTab === 'cuts') {
     host.innerHTML = `
@@ -841,12 +884,20 @@ function renderLedgerForm() {
       <textarea id="fCounter" rows="2" placeholder="反例（分号或换行分隔）">${escapeHtml(d.counterexamples || '')}</textarea>
       <input id="fAnchors" placeholder="锚点（如 p22）" value="${escapeHtml(anchors)}" />
       <div class="form-btn-row"><button id="fSubmit" class="btn-primary">${submitLabel}</button><button id="fCancel" class="btn-secondary">取消</button></div>`;
-  } else {
+  } else if (state.activeTab === 'artifacts') {
     host.innerHTML = `
       <input id="fTitle" placeholder="产物标题" value="${escapeHtml(d.title || '')}" />
       <input id="fKind" placeholder="类型（derivation / counterexample / note）" value="${escapeHtml(d.kind || 'note')}" />
       <textarea id="fBody" rows="4" placeholder="Markdown 正文（支持 $...$ 与 $$...$$ 公式）">${escapeHtml(d.body || '')}</textarea>
       <input id="fAnchors" placeholder="锚点（如 p22）" value="${escapeHtml(anchors)}" />
+      <div class="form-btn-row"><button id="fSubmit" class="btn-primary">${submitLabel}</button><button id="fCancel" class="btn-secondary">取消</button></div>`;
+  } else {
+    host.innerHTML = `
+      <input id="fTag" list="noteTags" placeholder="标签（提醒 / 错题 / 灵感 / 待办 / 随手记）" value="${escapeHtml(d.tag || '随手记')}" />
+      <datalist id="noteTags"><option value="提醒"></option><option value="错题"></option><option value="灵感"></option><option value="待办"></option><option value="考前必看"></option><option value="随手记"></option></datalist>
+      <input id="fTitle" placeholder="标题（可留空）" value="${escapeHtml(d.title || '')}" />
+      <textarea id="fBody" rows="3" placeholder="随便记点什么（支持 Markdown 与 $...$ 公式）">${escapeHtml(d.body || '')}</textarea>
+      <input id="fAnchors" placeholder="锚点（可选，如 p22）" value="${escapeHtml(anchors)}" />
       <div class="form-btn-row"><button id="fSubmit" class="btn-primary">${submitLabel}</button><button id="fCancel" class="btn-secondary">取消</button></div>`;
   }
 
@@ -898,7 +949,7 @@ function renderLedgerForm() {
             source_message: state.formDraft?.source_message || null,
           }),
         });
-      } else {
+      } else if (state.activeTab === 'artifacts') {
         await api(`/api/ledger/${c}/artifacts`, {
           method: 'POST',
           body: JSON.stringify({
@@ -910,6 +961,17 @@ function renderLedgerForm() {
             author: state.formDraft?.author || 'user',
             verified: state.formDraft?.verified,
             source_message: state.formDraft?.source_message || null,
+          }),
+        });
+      } else {
+        const url = isEdit ? `/api/ledger/${c}/notes/${encodeURIComponent(d.editingId)}` : `/api/ledger/${c}/notes`;
+        await api(url, {
+          method: isEdit ? 'PATCH' : 'POST',
+          body: JSON.stringify({
+            tag: $('fTag').value,
+            title: $('fTitle').value,
+            body: $('fBody').value,
+            anchors: $('fAnchors').value,
           }),
         });
       }
@@ -991,6 +1053,8 @@ $('selectionBar').addEventListener('click', (e) => {
     openLedgerForm('cuts', { rationale: quote, anchors: anchor });
   } else if (act === 'scope') {
     openLedgerForm('scopes', { claim: quote.slice(0, 120), anchors: anchor });
+  } else if (act === 'note') {
+    openLedgerForm('notes', { tag: '随手记', body: quote, anchors: anchor });
   }
 });
 

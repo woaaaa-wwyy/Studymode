@@ -19,6 +19,8 @@ import {
   updateScope,
   readArtifact,
   saveArtifact,
+  addNote,
+  updateNote,
   addRelation,
   addPinned,
 } from './core/ledger.mjs';
@@ -86,7 +88,7 @@ const TOOLS = [
         course_id: { type: 'string', description: 'Course ID.' },
         kind: {
           type: 'string',
-          enum: ['all', 'cuts', 'suspensions', 'scopes', 'artifacts', 'relations', 'pinned'],
+          enum: ['all', 'cuts', 'suspensions', 'scopes', 'artifacts', 'notes', 'relations', 'pinned'],
           description: 'Optional subset to return (default: all).',
         },
         artifact_file: { type: 'string', description: 'Optional artifact filename to read full Markdown content.' },
@@ -105,9 +107,10 @@ const TOOLS = [
         course_id: { type: 'string', description: 'Course ID.' },
         kind: {
           type: 'string',
-          enum: ['cut', 'suspension', 'scope', 'artifact', 'relation', 'pinned'],
+          enum: ['cut', 'suspension', 'scope', 'artifact', 'note', 'relation', 'pinned'],
           description: 'Ledger object type to write.',
         },
+        tag: { type: 'string', description: 'Freeform tag for note (e.g. 提醒, 错题, 灵感, 待办).' },
         id: { type: 'string', description: 'Existing item ID if updating (omit to create a new entry).' },
         title: { type: 'string', description: 'Title (for cut / artifact).' },
         axis: { type: 'string', description: 'Cutting axis (for cut).' },
@@ -223,6 +226,7 @@ function handleToolCall(name, args = {}) {
         open_suspensions: ledger.suspensions.filter((s) => s.status === 'open' || s.status === 'probing').slice(0, 6),
         scopes: ledger.scopes.slice(0, 5),
         recent_artifacts: ledger.artifacts.slice(0, 4),
+        recent_notes: (ledger.notes || []).slice(0, 6),
         recent_relations: ledger.relations.slice(0, 6),
       },
     };
@@ -355,6 +359,10 @@ function handleToolCall(name, args = {}) {
         anchors: args.anchors,
       });
       return { ok: true, kind, artifact };
+    }
+    if (kind === 'note') {
+      const item = args.id ? updateNote(courseId, args.id, args) : addNote(courseId, args);
+      return { ok: Boolean(item), kind, item };
     }
     if (kind === 'relation') {
       const item = addRelation(courseId, args);

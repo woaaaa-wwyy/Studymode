@@ -181,6 +181,7 @@
             <option value="recut">换一种切法 (recut)</option>
             <option value="verify">推导/代码核验 (verify)</option>
             <option value="kb-qa">教材质检/修订申请 (kb-qa)</option>
+            <option value="free">自由对话 (free)</option>
           </select>
           <button id="ocrPhotoBtn" class="btn-secondary" title="上传照片或直接在输入框 Ctrl+V 粘贴截图，自动识别文字与公式">📷 传图 OCR</button>
           <input id="ocrPhotoInput" type="file" accept="image/*" class="hidden" />
@@ -205,6 +206,7 @@
         <button class="tab" data-tab="suspensions">Suspensions <span class="count" id="count-suspensions">0</span></button>
         <button class="tab" data-tab="scopes">Scopes <span class="count" id="count-scopes">0</span></button>
         <button class="tab" data-tab="artifacts">Artifacts <span class="count" id="count-artifacts">0</span></button>
+        <button class="tab" data-tab="notes">随手记 <span class="count" id="count-notes">0</span></button>
       </nav>
       <div id="ledgerFormHost" class="ledger-form hidden"></div>
       <div id="ledgerList" class="ledger-list"></div>
@@ -217,6 +219,7 @@
     <button data-sel="suspension">存疑</button>
     <button data-sel="cut">记录判断</button>
     <button data-sel="scope">记录边界</button>
+    <button data-sel="note">随手记</button>
   </div>
 
   <!-- Toast -->

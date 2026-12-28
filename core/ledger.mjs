@@ -320,6 +320,96 @@ export function addPinned(courseId, input) {
   });
 }
 
+// --- Free Notes (自由卡片 / 随手记：提醒、错题、灵感、待办等) ---
+export function listNotes(courseId) {
+  return readJsonl(ledgerFile(courseId, 'notes'));
+}
+
+export function addNote(courseId, input = {}) {
+  return mutateJsonl(ledgerFile(courseId, 'notes'), (rows) => {
+    const now = new Date().toISOString();
+    const item = {
+      id: makeId('note'),
+      tag: String(input.tag || '随手记').trim() || '随手记',
+      title: String(input.title || '').trim(),
+      body: String(input.body || input.content || '').trim(),
+      anchors: normalizeAnchors(input.anchors),
+      author: normalizeAuthor(input.author, 'user'),
+      created_at: now,
+      updated_at: now,
+    };
+    rows.unshift(item);
+    return item;
+  });
+}
+
+export function updateNote(courseId, id, patch = {}) {
+  return mutateJsonl(ledgerFile(courseId, 'notes'), (rows) => {
+    const idx = rows.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+    const cur = rows[idx];
+    const next = {
+      ...cur,
+      ...(patch.tag !== undefined ? { tag: String(patch.tag).trim() || '随手记' } : {}),
+      ...(patch.title !== undefined ? { title: String(patch.title).trim() } : {}),
+      ...(patch.body !== undefined ? { body: String(patch.body).trim() } : {}),
+      ...(patch.anchors !== undefined ? { anchors: normalizeAnchors(patch.anchors) } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    rows[idx] = next;
+    return next;
+  });
+}
+
+function purgeRelationsFor(courseId, id) {
+  if (!id) return;
+  mutateJsonl(ledgerFile(courseId, 'relations'), (rows) => {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (rows[i].from_id === id || rows[i].to_id === id) rows.splice(i, 1);
+    }
+    return true;
+  });
+}
+
+function deleteJsonlItem(courseId, kind, id) {
+  const removed = mutateJsonl(ledgerFile(courseId, kind), (rows) => {
+    const idx = rows.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+    return rows.splice(idx, 1)[0];
+  });
+  if (removed) purgeRelationsFor(courseId, id);
+  return removed;
+}
+
+export function deleteCut(courseId, id) {
+  return deleteJsonlItem(courseId, 'cuts', id);
+}
+export function deleteSuspension(courseId, id) {
+  return deleteJsonlItem(courseId, 'suspensions', id);
+}
+export function deleteScope(courseId, id) {
+  return deleteJsonlItem(courseId, 'scopes', id);
+}
+export function deleteNote(courseId, id) {
+  return deleteJsonlItem(courseId, 'notes', id);
+}
+export function deleteArtifact(courseId, filenameOrId) {
+  const dir = artifactsDir(courseId);
+  const safeName = path.basename(filenameOrId);
+  const full = path.join(dir, safeName.endsWith('.md') ? safeName : `${safeName}.md`);
+  if (!fs.existsSync(full)) return null;
+  let artId = safeName.replace(/\.md$/, '');
+  try {
+    const parsed = parseFrontmatter(fs.readFileSync(full, 'utf8'));
+    if (parsed.meta?.id) artId = parsed.meta.id;
+  } catch {}
+  withFileLock(full, () => {
+    if (fs.existsSync(full)) fs.unlinkSync(full);
+  });
+  purgeRelationsFor(courseId, artId);
+  return { id: artId, file: path.basename(full) };
+}
+
 export function getFullLedger(courseId) {
   return {
     course_id: courseId,
@@ -327,6 +417,7 @@ export function getFullLedger(courseId) {
     suspensions: listSuspensions(courseId),
     scopes: listScopes(courseId),
     artifacts: listArtifacts(courseId),
+    notes: listNotes(courseId),
     relations: listRelations(courseId),
     pinned: listPinned(courseId),
   };
