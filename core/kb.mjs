@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { STUDY_ROOT, courseKbDir, readJson, readJsonl } from './store.mjs';
+import { STUDY_ROOT, courseKbDir, ensureDir, readJson, readJsonl, mutateJsonl, makeId } from './store.mjs';
 
 export function listCourses() {
   const kbRoot = path.join(STUDY_ROOT, 'kb');
@@ -125,4 +125,51 @@ export function searchUnits(courseId, { q = '', chapter = '', type = '', limit =
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((x) => ({ ...x.unit, _score: Number(x.score.toFixed(3)) }));
+}
+
+// --- Textbook Content QA / Revision Requests (user-initiated from middle pane) ---
+function qaRequestsFile(courseId) {
+  const dir = ensureDir(courseKbDir(courseId));
+  return path.join(dir, 'qa_requests.jsonl');
+}
+
+export function listKbQaRequests(courseId) {
+  return readJsonl(qaRequestsFile(courseId));
+}
+
+export function addKbQaRequest(courseId, input = {}) {
+  return mutateJsonl(qaRequestsFile(courseId), (rows) => {
+    const now = new Date().toISOString();
+    const item = {
+      id: makeId('kbqa'),
+      course_id: courseId,
+      nav_file: String(input.nav_file || input.navFile || '').trim(),
+      anchor: String(input.anchor || '').trim(),
+      quote: String(input.quote || '').trim().slice(0, 1000),
+      issue_desc: String(input.issue_desc || input.userPrompt || '').trim() || '请求教材内容质检与修订',
+      proposed_fix: String(input.proposed_fix || '').trim(),
+      status: 'pending',
+      created_at: now,
+      updated_at: now,
+    };
+    rows.unshift(item);
+    return item;
+  });
+}
+
+export function updateKbQaRequest(courseId, id, patch = {}) {
+  return mutateJsonl(qaRequestsFile(courseId), (rows) => {
+    const idx = rows.findIndex((r) => r.id === id);
+    if (idx === -1) return null;
+    const cur = rows[idx];
+    const next = {
+      ...cur,
+      ...(patch.status !== undefined ? { status: String(patch.status).trim() } : {}),
+      ...(patch.proposed_fix !== undefined ? { proposed_fix: String(patch.proposed_fix).trim() } : {}),
+      ...(patch.note !== undefined ? { note: String(patch.note).trim() } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    rows[idx] = next;
+    return next;
+  });
 }

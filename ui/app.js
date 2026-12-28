@@ -1239,6 +1239,21 @@ async function sendToHarness() {
   };
   if (state.aiMode === 'mcp') {
     if (!(await syncActiveContext({ nav_file: frozen.navFile, anchor: frozen.anchor, quote: frozen.quote }))) return;
+    let qaId = '';
+    if (payload.action === 'kb-qa' && frozen.courseId) {
+      try {
+        const qa = await api(`/api/kb/${encodeURIComponent(frozen.courseId)}/qa-requests`, {
+          method: 'POST',
+          body: JSON.stringify({
+            nav_file: frozen.navFile,
+            anchor: frozen.anchor,
+            quote: frozen.quote,
+            issue_desc: userPrompt,
+          }),
+        });
+        qaId = qa?.item?.id || '';
+      } catch {}
+    }
     const { text } = await api('/api/harness/envelope', { method: 'POST', body: JSON.stringify(payload) });
     let copied = false;
     try { await navigator.clipboard.writeText(text); copied = true; } catch { /* clipboard unavailable */ }
@@ -1246,11 +1261,13 @@ async function sendToHarness() {
       snapshot: frozen,
       role: 'user',
       seq: messages.length + 1,
-      text: `[MCP 已同步${frozen.anchor ? ` · ${frozen.anchor}` : ''}] ${userPrompt}`,
+      text: `[${qaId ? `教材质检申请 ${qaId}` : 'MCP 已同步'}${frozen.anchor ? ` · ${frozen.anchor}` : ''}] ${userPrompt}`,
     });
     renderChatMessages();
     clearSent();
-    toast(copied ? '已同步至 MCP 并复制提问内容' : '已同步阅读位置，但未能复制提问内容');
+    toast(qaId
+      ? `已提交教材质检修订申请 (${qaId}) 并同步给 MCP`
+      : (copied ? '已同步至 MCP 并复制提问内容' : '已同步阅读位置，但未能复制提问内容'));
     return;
   }
 
@@ -1296,7 +1313,9 @@ async function sendToHarness() {
         recorded: res.recorded || [],
       });
       renderChatMessages();
-      if (Array.isArray(res.recorded) && res.recorded.length) {
+      if (res.qaRequest) {
+        toast(`已生成教材质检修订建议并登记申请单 (${res.qaRequest.id})`);
+      } else if (Array.isArray(res.recorded) && res.recorded.length) {
         await loadLedger();
         toast(`直连回复完成，已自动沉淀 ${res.recorded.length} 张卡片`);
       } else {

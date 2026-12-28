@@ -17,6 +17,9 @@ import {
   searchUnits,
   getUnit,
   resolveAssetPath,
+  listKbQaRequests,
+  addKbQaRequest,
+  updateKbQaRequest,
 } from './core/kb.mjs';
 import {
   getFullLedger,
@@ -301,6 +304,21 @@ const server = http.createServer(async (req, res) => {
       return serveFile(res, assetPath);
     }
 
+    if (method === 'GET' && (m = pathname.match(/^\/api\/kb\/([^/]+)\/qa-requests$/))) {
+      return sendJson(res, 200, { requests: listKbQaRequests(decodeURIComponent(m[1])) });
+    }
+
+    if (method === 'POST' && (m = pathname.match(/^\/api\/kb\/([^/]+)\/qa-requests$/))) {
+      const item = addKbQaRequest(decodeURIComponent(m[1]), await readBody(req));
+      return sendJson(res, 201, { item });
+    }
+
+    if (method === 'PATCH' && (m = pathname.match(/^\/api\/kb\/([^/]+)\/qa-requests\/([^/]+)$/))) {
+      const item = updateKbQaRequest(decodeURIComponent(m[1]), decodeURIComponent(m[2]), await readBody(req));
+      if (!item) return sendJson(res, 404, { error: 'QA request not found' });
+      return sendJson(res, 200, { item });
+    }
+
     // --- Epistemic Ledger Routes ---
     if (method === 'GET' && (m = pathname.match(/^\/api\/ledger\/([^/]+)$/))) {
       return sendJson(res, 200, getFullLedger(m[1]));
@@ -489,6 +507,7 @@ const server = http.createServer(async (req, res) => {
         'stress-test': '当前模式【反例压力测试】：重点检验命题边界条件，构造具体反例说明去掉某个前提为何会失效。',
         recut: '当前模式【换一种切法】：跳出教材默认叙述顺序，给出另一种等价或更直观的认知视角与对照。',
         verify: '当前模式【推导与判题核验】：逐行检查学生的推理步骤，区分“思路正确但笔误”与“前置概念缺失”，指出具体出错步。',
+        'kb-qa': '当前模式【教材内容质检与修订申请】：学生怀疑当前教材段落存在解析错误（公式识别错漏、重复页眉混入、跨页断句、误裁废图或逻辑切分不合理）。请先明确指出问题所在，再给出可直接替换进教材 Markdown 的修订稿（标准 LaTeX 公式），不要敷衍。',
       };
       const modeHint = modeInstructions[body.action] || modeInstructions.probe;
       const promptProfile = getPromptProfile();
@@ -608,12 +627,26 @@ const server = http.createServer(async (req, res) => {
         cleanReply = rawReply.replace(blockRe, '').trim();
       }
 
+      let qaRequest = null;
+      if (courseId && body.action === 'kb-qa') {
+        try {
+          qaRequest = addKbQaRequest(courseId, {
+            nav_file: body.navFile || '',
+            anchor: body.anchor || '',
+            quote: body.quote || '',
+            issue_desc: userPrompt,
+            proposed_fix: cleanReply || rawReply,
+          });
+        } catch {}
+      }
+
       return sendJson(res, 200, {
         ok: true,
         reply: cleanReply || rawReply,
         model,
         citedUnits: citedUnits.map((u) => ({ unit_id: u.unit_id, title: u.title, anchor: u.md_anchor })),
         recorded,
+        ...(qaRequest ? { qaRequest } : {}),
       });
     }
 

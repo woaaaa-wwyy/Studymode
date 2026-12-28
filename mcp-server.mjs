@@ -8,7 +8,7 @@
  */
 import './core/env.mjs';
 import { seedIfEmpty } from './core/seed.mjs';
-import { listCourses, getManifest, listNavFiles, readNavFile, searchUnits, getUnit } from './core/kb.mjs';
+import { listCourses, getManifest, listNavFiles, readNavFile, searchUnits, getUnit, listKbQaRequests } from './core/kb.mjs';
 import {
   getFullLedger,
   addCut,
@@ -216,6 +216,7 @@ function handleToolCall(name, args = {}) {
         card_guidance: pp.card_guidance,
       },
       matched_units: units,
+      pending_kb_qa_requests: listKbQaRequests(courseId).filter((r) => r.status === 'pending').slice(0, 6),
       ...(mcpImage ? { _mcpImage: mcpImage } : {}),
       active_ledger: {
         cuts: ledger.cuts.slice(0, 5),
