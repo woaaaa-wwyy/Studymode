@@ -46,7 +46,7 @@
 > 1. 检查我的 Node.js (>=20) 环境，并运行 npm test 确认 5 项自动化测试全部通过；
 > 2. 帮我把 .env.example 复制为 .env，并引导我填入硅基流动（或本地 Ollama）的配置；
 > 3. 如果我要接入当前 AI 客户端作为 MCP 伴随工具，请帮我生成可直接粘贴的 study-v4 / study-forge MCP 配置（自动填好本机绝对路径）；
-> 4. 如果我后面要加工 PDF 教材，请帮我检查 Python (>=3.10) 并安装 requirements-forge.txt 里的 pymupdf；
+> 4. （完全可选）仅当我需要本地切页加工全新 PDF 教材时，再帮我检查 Python (>=3.10) 并安装 pymupdf；日常学习、拍图识图与导入现成知识包都不需要 Python；
 > 5. 全部准备好后启动本地服务，告诉我浏览器访问地址。
 > ```
 
@@ -172,12 +172,12 @@ cd Studymode
 
 内置示例课看完后，你可以用自带的 **KB Forge 教材加工台**（`http://127.0.0.1:3741/forge.html`）把任意专业课 PDF 加工成离线知识库。
 
-### 前置依赖（仅加工新 PDF 时需要）
-确保已安装 **Python >= 3.10**，然后安装唯一的 Python 依赖 PyMuPDF：
+### 关于 Python 与 PyMuPDF（完全可选，非必需）
+- **日常学习完全不需要 Python 或 PyMuPDF**：看已入库/内置课程、划词、AI 对话、记卡片、随时拍图/`Ctrl+V` 识图、MCP 伴随模式均零 Python 依赖（Windows 绿色便携版连 Node.js 都免装）。
+- **仅在本地切页加工全新 PDF 时需要**：如果你要直接导入一本本地整本 PDF 按页切图/切片，才需要 **Python >= 3.10** 并安装 `pymupdf`（如果用 MinerU 客户端/网页导出的结果 **ZIP** 离线导入，连 `pymupdf` 都不需要）：
 ```bash
-pip install -r requirements-forge.txt
+pip install -r requirements-forge.txt   # 仅安装 pymupdf，不需要本地切 PDF 可直接跳过
 ```
-（即 `pip install pymupdf`）
 
 ### 三种教材加工引擎怎么选？
 
