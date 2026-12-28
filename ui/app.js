@@ -492,6 +492,24 @@ function findLedgerTarget(id) {
   return null;
 }
 
+const RELATION_LABELS = {
+  resolves: '解答',
+  refutes: '反驳',
+  supports: '支撑',
+  supersedes: '替代',
+  derived_from: '源自',
+  refines: '细化',
+  challenges: '反驳',
+  answers: '解答',
+  grounds: '锚定',
+  relates: '关联',
+};
+
+function shortLabel(text, max = 14) {
+  const s = String(text || '').trim();
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
 function renderRelationsHtml(itemId) {
   const rels = (state.ledger.relations || []).filter((r) => r.from_id === itemId || r.to_id === itemId);
   if (!rels.length) return '';
@@ -500,11 +518,85 @@ function renderRelationsHtml(itemId) {
       const outgoing = r.from_id === itemId;
       const otherId = outgoing ? r.to_id : r.from_id;
       const target = findLedgerTarget(otherId);
-      const text = outgoing ? `${r.relation} → ${otherId}` : `← ${r.relation} ${otherId}`;
-      const title = [target?.label, r.note].filter(Boolean).join(' · ');
+      const relVerb = RELATION_LABELS[r.relation] || r.relation;
+      const targetName = shortLabel(target?.label || otherId, 16);
+      const text = outgoing ? `${relVerb} → ${targetName}` : `← ${relVerb} ${targetName}`;
+      const title = [target?.label || otherId, r.note].filter(Boolean).join(' · ');
       return `<button class="rel-pill" data-rel-id="${escapeHtml(otherId)}" data-rel-tab="${escapeHtml(target?.tab || '')}" title="${escapeHtml(title)}">${escapeHtml(text)}</button>`;
     })
     .join('');
+}
+
+function jumpToLedgerCard(targetTab, targetId) {
+  if (!targetTab || !targetId) return;
+  if (state.activeTab !== targetTab) {
+    state.activeTab = targetTab;
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === targetTab));
+    renderLedger();
+  }
+  const card = document.getElementById(`card-${targetId}`);
+  if (card) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.remove('anchor-flash');
+    void card.offsetWidth;
+    card.classList.add('anchor-flash');
+  }
+}
+
+function openInlineRelationPicker(cardEl, fromId) {
+  const existing = cardEl.querySelector('.rel-inline-form');
+  if (existing) { existing.remove(); return; }
+  const tabLabels = { cuts: 'Cut 切分', suspensions: 'Suspension 存疑', scopes: 'Scope 边界', artifacts: 'Artifact 产物' };
+  const groups = ['cuts', 'suspensions', 'scopes', 'artifacts']
+    .map((t) => {
+      const opts = (state.ledger[t] || [])
+        .filter((x) => x.id !== fromId)
+        .map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(shortLabel(x.title || x.question || x.claim || x.id, 30))}</option>`)
+        .join('');
+      return opts ? `<optgroup label="${tabLabels[t]}">${opts}</optgroup>` : '';
+    })
+    .filter(Boolean)
+    .join('');
+  if (!groups) {
+    toast('当前课程还没有其他可关联的卡片');
+    return;
+  }
+  const box = document.createElement('div');
+  box.className = 'rel-inline-form';
+  box.innerHTML = `
+    <select class="rel-type-sel">
+      <option value="supports">支撑 (supports)</option>
+      <option value="resolves">解答 (resolves)</option>
+      <option value="refutes">反驳 (refutes)</option>
+      <option value="derived_from">源自 (derived_from)</option>
+      <option value="supersedes">替代 (supersedes)</option>
+      <option value="refines">细化 (refines)</option>
+    </select>
+    <select class="rel-target-sel">${groups}</select>
+    <input class="rel-note-inp" placeholder="关联说明（可选）" />
+    <div class="rel-inline-actions">
+      <button class="btn-primary rel-bind-btn" style="padding:3px 10px;font-size:12px">绑定关联</button>
+      <button class="btn-tiny rel-cancel-btn">取消</button>
+    </div>`;
+  cardEl.appendChild(box);
+  box.querySelector('.rel-cancel-btn').addEventListener('click', () => box.remove());
+  box.querySelector('.rel-bind-btn').addEventListener('click', async () => {
+    try {
+      await api(`/api/ledger/${encodeURIComponent(state.courseId)}/relations`, {
+        method: 'POST',
+        body: JSON.stringify({
+          from_id: fromId,
+          to_id: box.querySelector('.rel-target-sel').value,
+          relation: box.querySelector('.rel-type-sel').value,
+          note: box.querySelector('.rel-note-inp').value.trim(),
+        }),
+      });
+      await loadLedger();
+      toast('已建立卡片关联');
+    } catch (err) {
+      toast(`关联失败：${err.message}`);
+    }
+  });
 }
 
 function renderLedger() {
@@ -513,50 +605,88 @@ function renderLedger() {
   const items = state.ledger[tab] || [];
 
   if (!items.length) {
-    host.innerHTML = `<div class="empty-hint">暂无 ${tab} 记录。选中左侧文本或点击右上角「+ 新增条目」即可记录。</div>`;
+    host.innerHTML = `<div class="empty-hint">暂无 ${tab} 记录。选中左侧文本、让中页 AI 自动沉淀，或点击右上角「+ 新增条目」即可记录。</div>`;
     return;
   }
 
   if (tab === 'cuts') {
     host.innerHTML = items
-      .map(
-        (c) => `<div class="card cut" id="card-${escapeHtml(c.id)}">
-          <div class="card-title">${escapeHtml(c.title)}</div>
-          <div class="card-body">${c.axis ? `主轴：${escapeHtml(c.axis)}\n` : ''}${(c.parts || []).map((p) => `• ${escapeHtml(p)}`).join('\n')}${c.rationale ? `\n动机：${escapeHtml(c.rationale)}` : ''}</div>
+      .map((c) => {
+        const md = [
+          c.axis ? `**主轴**：${c.axis}` : '',
+          ...(c.parts || []).map((p) => `- ${p}`),
+          c.rationale ? `**动机**：${c.rationale}` : '',
+        ].filter(Boolean).join('\n');
+        return `<div class="card cut" id="card-${escapeHtml(c.id)}">
+          <div class="card-head">
+            <div class="card-title">${escapeHtml(c.title)}</div>
+            <div class="card-head-actions">
+              <button class="btn-tiny" data-edit-tab="cuts" data-edit-id="${escapeHtml(c.id)}">编辑</button>
+              <button class="btn-tiny" data-link-from="${escapeHtml(c.id)}">+ 关联</button>
+            </div>
+          </div>
+          <div class="card-body">${renderMarkdown(md)}</div>
           <div class="card-meta">${renderAnchorsHtml(c.anchors)}${renderRelationsHtml(c.id)}</div>
-        </div>`
-      )
+        </div>`;
+      })
       .join('');
   } else if (tab === 'suspensions') {
     const nextMap = { open: 'probing', probing: 'resolved', resolved: 'transformed', transformed: 'open' };
     host.innerHTML = items
-      .map(
-        (s) => `<div class="card suspension" id="card-${escapeHtml(s.id)}">
-          <div class="card-title">${escapeHtml(s.question)}</div>
-          <div class="card-body">${escapeHtml(s.tension || '')}${s.resolution_note ? `\n进展：${escapeHtml(s.resolution_note)}` : ''}</div>
+      .map((s) => {
+        const md = [
+          s.tension || '',
+          s.resolution_note ? `**进展**：${s.resolution_note}` : '',
+        ].filter(Boolean).join('\n\n');
+        return `<div class="card suspension" id="card-${escapeHtml(s.id)}">
+          <div class="card-head">
+            <div class="card-title">${escapeHtml(s.question)}</div>
+            <div class="card-head-actions">
+              <button class="btn-tiny" data-edit-tab="suspensions" data-edit-id="${escapeHtml(s.id)}">编辑</button>
+              <button class="btn-tiny" data-link-from="${escapeHtml(s.id)}">+ 关联</button>
+            </div>
+          </div>
+          <div class="card-body">${renderMarkdown(md)}</div>
           <div class="card-meta">
             <button class="status-pill ${s.status}" data-sus-id="${s.id}" data-next="${nextMap[s.status] || 'probing'}" title="点击流转状态">${s.status} ↻</button>
             ${renderAnchorsHtml(s.anchors)}${renderRelationsHtml(s.id)}
           </div>
-        </div>`
-      )
+        </div>`;
+      })
       .join('');
   } else if (tab === 'scopes') {
     host.innerHTML = items
-      .map(
-        (sc) => `<div class="card scope" id="card-${escapeHtml(sc.id)}">
-          <div class="card-title">${escapeHtml(sc.claim)}</div>
-          <div class="card-body">成立域：${escapeHtml(sc.valid_domain || '待补')}${(sc.failure_modes || []).length ? `\n失效情形：${sc.failure_modes.map(escapeHtml).join('；')}` : ''}${(sc.counterexamples || []).length ? `\n反例：${sc.counterexamples.map(escapeHtml).join('；')}` : ''}</div>
+      .map((sc) => {
+        const md = [
+          `**成立域**：${sc.valid_domain || '待补'}`,
+          (sc.failure_modes || []).length ? `**失效情形**：${sc.failure_modes.join('；')}` : '',
+          (sc.counterexamples || []).length ? `**反例**：${sc.counterexamples.join('；')}` : '',
+        ].filter(Boolean).join('\n\n');
+        return `<div class="card scope" id="card-${escapeHtml(sc.id)}">
+          <div class="card-head">
+            <div class="card-title">${escapeHtml(sc.claim)}</div>
+            <div class="card-head-actions">
+              <button class="btn-tiny" data-edit-tab="scopes" data-edit-id="${escapeHtml(sc.id)}">编辑</button>
+              <button class="btn-tiny" data-link-from="${escapeHtml(sc.id)}">+ 关联</button>
+            </div>
+          </div>
+          <div class="card-body">${renderMarkdown(md)}</div>
           <div class="card-meta">${renderAnchorsHtml(sc.anchors)}${renderRelationsHtml(sc.id)}</div>
-        </div>`
-      )
+        </div>`;
+      })
       .join('');
   } else if (tab === 'artifacts') {
     host.innerHTML = items
       .map(
         (a) => `<div class="card artifact" id="card-${escapeHtml(a.id)}">
-          <div class="card-title">[${escapeHtml(a.kind)}] ${escapeHtml(a.title)}</div>
-          <div class="card-body" data-art-body="${escapeHtml(a.file)}">${escapeHtml(a.preview || '')}</div>
+          <div class="card-head">
+            <div class="card-title">[${escapeHtml(a.kind)}] ${escapeHtml(a.title)}</div>
+            <div class="card-head-actions">
+              <button class="btn-tiny" data-edit-tab="artifacts" data-edit-id="${escapeHtml(a.id)}" data-edit-file="${escapeHtml(a.file)}">编辑</button>
+              <button class="btn-tiny" data-link-from="${escapeHtml(a.id)}">+ 关联</button>
+            </div>
+          </div>
+          <div class="card-body" data-art-body="${escapeHtml(a.file)}">${renderMarkdown(a.preview || '')}</div>
           <div class="card-meta">
             <span class="pill-muted">${a.author === 'ai' ? 'AI 草稿' : '自建'}${a.verified ? ' · 已验算' : ' · 待验算'}</span>
             <button class="btn-tiny" data-open-art="${escapeHtml(a.file)}">展开全文</button>
@@ -567,36 +697,94 @@ function renderLedger() {
       .join('');
   }
 
+  renderKatexIn(host);
+
   host.querySelectorAll('[data-jump]').forEach((btn) => {
     btn.addEventListener('click', () => jumpToAnchor(btn.dataset.jump));
   });
   host.querySelectorAll('[data-rel-id]').forEach((btn) => {
+    btn.addEventListener('click', () => jumpToLedgerCard(btn.dataset.relTab, btn.dataset.relId));
+  });
+  host.querySelectorAll('[data-link-from]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const targetTab = btn.dataset.relTab;
-      const targetId = btn.dataset.relId;
-      if (!targetTab) return;
-      if (state.activeTab !== targetTab) {
-        state.activeTab = targetTab;
-        document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === targetTab));
-        renderLedger();
-      }
-      const card = document.getElementById(`card-${targetId}`);
-      if (card) {
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.classList.remove('anchor-flash');
-        void card.offsetWidth;
-        card.classList.add('anchor-flash');
+      const cardEl = btn.closest('.card');
+      if (cardEl) openInlineRelationPicker(cardEl, btn.dataset.linkFrom);
+    });
+  });
+  host.querySelectorAll('[data-edit-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const editTab = btn.dataset.editTab;
+      const editId = btn.dataset.editId;
+      const item = (state.ledger[editTab] || []).find((x) => x.id === editId);
+      if (!item) return;
+      if (editTab === 'cuts') {
+        openLedgerForm('cuts', {
+          editingId: item.id,
+          title: item.title || '',
+          axis: item.axis || '',
+          parts: (item.parts || []).join(', '),
+          rationale: item.rationale || '',
+          anchors: (item.anchors || []).join(', '),
+        });
+      } else if (editTab === 'suspensions') {
+        openLedgerForm('suspensions', {
+          editingId: item.id,
+          question: item.question || '',
+          tension: item.tension || '',
+          resolution_note: item.resolution_note || '',
+          anchors: (item.anchors || []).join(', '),
+        });
+      } else if (editTab === 'scopes') {
+        openLedgerForm('scopes', {
+          editingId: item.id,
+          claim: item.claim || '',
+          valid_domain: item.valid_domain || '',
+          failure_modes: (item.failure_modes || []).join('\n'),
+          counterexamples: (item.counterexamples || []).join('\n'),
+          anchors: (item.anchors || []).join(', '),
+        });
+      } else if (editTab === 'artifacts') {
+        try {
+          const { artifact } = await api(`/api/ledger/${encodeURIComponent(state.courseId)}/artifacts/${encodeURIComponent(item.file)}`);
+          openLedgerForm('artifacts', {
+            editingId: item.id,
+            editingFile: item.file,
+            title: item.title || '',
+            kind: item.kind || 'note',
+            body: artifact?.body || item.preview || '',
+            anchors: (item.anchors || []).join(', '),
+            author: item.author,
+            verified: item.verified,
+          });
+        } catch (err) {
+          toast(`读取产物全文失败：${err.message}`);
+        }
       }
     });
   });
   host.querySelectorAll('[data-open-art]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const file = btn.dataset.openArt;
-      const { artifact } = await api(`/api/ledger/${encodeURIComponent(state.courseId)}/artifacts/${encodeURIComponent(file)}`);
       const bodyEl = host.querySelector(`[data-art-body="${CSS.escape(file)}"]`);
-      if (bodyEl && artifact) {
-        bodyEl.textContent = artifact.body;
-        btn.remove();
+      if (!bodyEl) return;
+      if (btn.dataset.expanded === '1') {
+        const item = (state.ledger.artifacts || []).find((a) => a.file === file);
+        bodyEl.innerHTML = renderMarkdown(item?.preview || '');
+        renderKatexIn(bodyEl);
+        btn.dataset.expanded = '0';
+        btn.textContent = '展开全文';
+        return;
+      }
+      try {
+        const { artifact } = await api(`/api/ledger/${encodeURIComponent(state.courseId)}/artifacts/${encodeURIComponent(file)}`);
+        if (artifact) {
+          bodyEl.innerHTML = renderMarkdown(artifact.body || '');
+          renderKatexIn(bodyEl);
+          btn.dataset.expanded = '1';
+          btn.textContent = '收起全文';
+        }
+      } catch (err) {
+        toast(`展开全文失败：${err.message}`);
       }
     });
   });
@@ -627,6 +815,8 @@ function renderLedgerForm() {
   host.classList.remove('hidden');
   const d = state.formDraft || {};
   const anchors = d.anchors || '';
+  const isEdit = Boolean(d.editingId);
+  const submitLabel = isEdit ? '保存修改' : `保存 ${state.activeTab === 'cuts' ? 'Cut' : state.activeTab === 'suspensions' ? 'Suspension' : state.activeTab === 'scopes' ? 'Scope' : 'Artifact'}`;
 
   if (state.activeTab === 'cuts') {
     host.innerHTML = `
@@ -635,13 +825,14 @@ function renderLedgerForm() {
       <input id="fParts" placeholder="切分维度（逗号分隔）" value="${escapeHtml(d.parts || '')}" />
       <textarea id="fRationale" rows="2" placeholder="为什么这样切？">${escapeHtml(d.rationale || '')}</textarea>
       <input id="fAnchors" placeholder="锚点（如 p22, u-ch1-02）" value="${escapeHtml(anchors)}" />
-      <button id="fSubmit" class="btn-primary">保存 Cut</button>`;
+      <div class="form-btn-row"><button id="fSubmit" class="btn-primary">${submitLabel}</button><button id="fCancel" class="btn-secondary">取消</button></div>`;
   } else if (state.activeTab === 'suspensions') {
     host.innerHTML = `
       <input id="fQuestion" placeholder="悬置的问题或猜想" value="${escapeHtml(d.question || '')}" />
       <textarea id="fTension" rows="2" placeholder="直觉冲突 / 卡壳处">${escapeHtml(d.tension || '')}</textarea>
+      ${isEdit ? `<textarea id="fResolution" rows="2" placeholder="研究进展 / 解决备注">${escapeHtml(d.resolution_note || '')}</textarea>` : ''}
       <input id="fAnchors" placeholder="锚点（如 p21）" value="${escapeHtml(anchors)}" />
-      <button id="fSubmit" class="btn-primary">保存 Suspension</button>`;
+      <div class="form-btn-row"><button id="fSubmit" class="btn-primary">${submitLabel}</button><button id="fCancel" class="btn-secondary">取消</button></div>`;
   } else if (state.activeTab === 'scopes') {
     host.innerHTML = `
       <input id="fClaim" placeholder="命题 / 方法" value="${escapeHtml(d.claim || '')}" />
@@ -649,22 +840,29 @@ function renderLedgerForm() {
       <textarea id="fFailures" rows="2" placeholder="失效情形（分号或换行分隔）">${escapeHtml(d.failure_modes || '')}</textarea>
       <textarea id="fCounter" rows="2" placeholder="反例（分号或换行分隔）">${escapeHtml(d.counterexamples || '')}</textarea>
       <input id="fAnchors" placeholder="锚点（如 p22）" value="${escapeHtml(anchors)}" />
-      <button id="fSubmit" class="btn-primary">保存 Scope</button>`;
+      <div class="form-btn-row"><button id="fSubmit" class="btn-primary">${submitLabel}</button><button id="fCancel" class="btn-secondary">取消</button></div>`;
   } else {
     host.innerHTML = `
       <input id="fTitle" placeholder="产物标题" value="${escapeHtml(d.title || '')}" />
       <input id="fKind" placeholder="类型（derivation / counterexample / note）" value="${escapeHtml(d.kind || 'note')}" />
-      <textarea id="fBody" rows="4" placeholder="Markdown 正文">${escapeHtml(d.body || '')}</textarea>
+      <textarea id="fBody" rows="4" placeholder="Markdown 正文（支持 $...$ 与 $$...$$ 公式）">${escapeHtml(d.body || '')}</textarea>
       <input id="fAnchors" placeholder="锚点（如 p22）" value="${escapeHtml(anchors)}" />
-      <button id="fSubmit" class="btn-primary">保存 Artifact</button>`;
+      <div class="form-btn-row"><button id="fSubmit" class="btn-primary">${submitLabel}</button><button id="fCancel" class="btn-secondary">取消</button></div>`;
   }
+
+  $('fCancel').addEventListener('click', () => {
+    state.showAddForm = false;
+    state.formDraft = {};
+    renderLedgerForm();
+  });
 
   $('fSubmit').addEventListener('click', async () => {
     try {
       const c = encodeURIComponent(d.courseId || state.courseId);
       if (state.activeTab === 'cuts') {
-        await api(`/api/ledger/${c}/cuts`, {
-          method: 'POST',
+        const url = isEdit ? `/api/ledger/${c}/cuts/${encodeURIComponent(d.editingId)}` : `/api/ledger/${c}/cuts`;
+        await api(url, {
+          method: isEdit ? 'PATCH' : 'POST',
           body: JSON.stringify({
             title: $('fTitle').value,
             axis: $('fAxis').value,
@@ -674,17 +872,21 @@ function renderLedgerForm() {
           }),
         });
       } else if (state.activeTab === 'suspensions') {
-        await api(`/api/ledger/${c}/suspensions`, {
-          method: 'POST',
-          body: JSON.stringify({
-            question: $('fQuestion').value,
-            tension: $('fTension').value,
-            anchors: $('fAnchors').value,
-          }),
+        const url = isEdit ? `/api/ledger/${c}/suspensions/${encodeURIComponent(d.editingId)}` : `/api/ledger/${c}/suspensions`;
+        const body = {
+          question: $('fQuestion').value,
+          tension: $('fTension').value,
+          anchors: $('fAnchors').value,
+        };
+        if (isEdit && $('fResolution')) body.resolution_note = $('fResolution').value;
+        await api(url, {
+          method: isEdit ? 'PATCH' : 'POST',
+          body: JSON.stringify(body),
         });
       } else if (state.activeTab === 'scopes') {
-        await api(`/api/ledger/${c}/scopes`, {
-          method: 'POST',
+        const url = isEdit ? `/api/ledger/${c}/scopes/${encodeURIComponent(d.editingId)}` : `/api/ledger/${c}/scopes`;
+        await api(url, {
+          method: isEdit ? 'PATCH' : 'POST',
           body: JSON.stringify({
             claim: $('fClaim').value,
             valid_domain: $('fDomain').value,
@@ -700,6 +902,7 @@ function renderLedgerForm() {
         await api(`/api/ledger/${c}/artifacts`, {
           method: 'POST',
           body: JSON.stringify({
+            file: d.editingFile || undefined,
             title: $('fTitle').value,
             kind: $('fKind').value,
             body: $('fBody').value,
@@ -714,7 +917,7 @@ function renderLedgerForm() {
       state.formDraft = {};
       renderLedgerForm();
       await loadLedger();
-      toast('已写入认识论账本');
+      toast(isEdit ? '卡片修改已保存' : '已写入学习记录');
     } catch (err) {
       toast(`保存失败：${err.message}`);
     }
@@ -731,9 +934,25 @@ function findNearestAnchor(node) {
   return '';
 }
 
+function getCleanSelectionText(sel) {
+  if (!sel || sel.rangeCount === 0) return '';
+  try {
+    const frag = sel.getRangeAt(0).cloneContents();
+    frag.querySelectorAll('.math-inline[data-tex], .math-block[data-tex]').forEach((el) => {
+      const tex = el.getAttribute('data-tex') || '';
+      const wrapped = el.classList.contains('math-block') ? `$$${tex}$$` : `$${tex}$`;
+      el.replaceWith(document.createTextNode(wrapped));
+    });
+    frag.querySelectorAll('.katex-mathml, annotation').forEach((el) => el.remove());
+    return (frag.textContent || '').replace(/\s+/g, ' ').trim();
+  } catch {
+    return sel.toString().trim();
+  }
+}
+
 $('readerBody').addEventListener('mouseup', () => {
   const sel = window.getSelection();
-  const text = sel ? sel.toString().trim() : '';
+  const text = getCleanSelectionText(sel);
   const bar = $('selectionBar');
   if (!text || text.length < 2) {
     bar.classList.add('hidden');
@@ -849,6 +1068,7 @@ async function loadDirectAiConfig() {
     const local = getLocalAiConfig();
     $('cfgBaseUrl').value = local.baseUrl || state.directAi.defaultBase;
     $('cfgModel').value = local.model || state.directAi.defaultModel;
+    if ($('cfgVisionModel')) $('cfgVisionModel').value = local.visionModel || '';
     $('cfgApiKey').value = local.apiKey || '';
   } catch {}
 }
@@ -891,10 +1111,19 @@ function renderChatMessages() {
             : ''
         }
         ${
+          Array.isArray(m.recorded) && m.recorded.length
+            ? `<div class="auto-recorded-bar">${m.recorded
+                .map((r) => `<button class="recorded-chip" data-jump-card-tab="${escapeHtml(r.tab)}" data-jump-card-id="${escapeHtml(r.id)}">✨ 已自动沉淀 · ${escapeHtml(r.title)}</button>`)
+                .join('')}</div>`
+            : ''
+        }
+        ${
           m.role === 'assistant'
             ? `<div class="msg-actions">
-                <button class="btn-tiny" data-save-art="${idx}">沉淀为产物</button>
+                <button class="btn-tiny" data-save-cut="${idx}">存为切分</button>
+                <button class="btn-tiny" data-save-sus="${idx}">存为存疑</button>
                 <button class="btn-tiny" data-save-scope="${idx}">提炼为边界</button>
+                <button class="btn-tiny" data-save-art="${idx}">沉淀为产物</button>
               </div>`
             : ''
         }
@@ -925,6 +1154,33 @@ function renderChatMessages() {
     return { anchor: '出处待确认', navFile: '', verifiedOrigin: false };
   };
 
+  host.querySelectorAll('[data-jump-card-id]').forEach((btn) => {
+    btn.addEventListener('click', () => jumpToLedgerCard(btn.dataset.jumpCardTab, btn.dataset.jumpCardId));
+  });
+  host.querySelectorAll('[data-save-cut]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.saveCut);
+      const m = state.harness.messages[idx];
+      const snap = resolveSnapshotForMessage(idx);
+      openLedgerForm('cuts', {
+        title: m.text.split(/\r?\n/)[0].replace(/^#+\s*/, '').slice(0, 60),
+        rationale: m.text.slice(0, 220),
+        anchors: snap.anchor,
+      });
+    });
+  });
+  host.querySelectorAll('[data-save-sus]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.saveSus);
+      const m = state.harness.messages[idx];
+      const snap = resolveSnapshotForMessage(idx);
+      openLedgerForm('suspensions', {
+        question: m.text.split(/\r?\n/)[0].replace(/^#+\s*/, '').slice(0, 80),
+        tension: m.text.slice(0, 220),
+        anchors: snap.anchor,
+      });
+    });
+  });
   host.querySelectorAll('[data-save-art]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.saveArt);
@@ -1037,9 +1293,15 @@ async function sendToHarness() {
         text: res.reply || '（模型未返回内容）',
         model: res.model,
         citedUnits: res.citedUnits || [],
+        recorded: res.recorded || [],
       });
       renderChatMessages();
-      toast(`直连回复完成（命中 ${(res.citedUnits || []).length} 条教材出处）`);
+      if (Array.isArray(res.recorded) && res.recorded.length) {
+        await loadLedger();
+        toast(`直连回复完成，已自动沉淀 ${res.recorded.length} 张卡片`);
+      } else {
+        toast(`直连回复完成（命中 ${(res.citedUnits || []).length} 条教材出处）`);
+      }
     } catch (err) {
       toast(`直连调用失败：${err.message}`);
     } finally {
@@ -1069,6 +1331,93 @@ $('sessionSelect').addEventListener('change', (e) => {
 $('sendChatBtn').addEventListener('click', sendToHarness);
 $('chatInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendToHarness();
+});
+
+async function runPhotoOcrFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  if (file.size > 7 * 1024 * 1024) {
+    toast('图片超过 7 MB，请压缩后再上传');
+    return;
+  }
+  const btn = $('ocrPhotoBtn');
+  const origLabel = btn ? btn.textContent : '📷 传图 OCR';
+  if (btn) { btn.disabled = true; btn.textContent = '识别中…'; }
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('读取图片失败'));
+      reader.readAsDataURL(file);
+    });
+    const local = getLocalAiConfig();
+    // 1. Always save raw photo locally & sync to MCP active_context (so flagship multimodal MCP agents see the exact diagram!)
+    const up = await api('/api/uploads/image', {
+      method: 'POST',
+      body: JSON.stringify({ imageDataUrl: dataUrl }),
+    });
+    if (state.aiMode === 'mcp' || !directReady(local)) {
+      state.selectionContext = {
+        courseId: state.courseId,
+        navFile: state.navFile || 'photo-upload',
+        anchor: 'photo-upload',
+        quote: `[已上传原图：${up.image_path}] 请直接看图分析其中的题目、电路或物理图示`,
+      };
+      renderContextBanner();
+      toast('原图已直传 MCP 上下文（外部强多模态 Agent 可直接看原图，无需 OCR 降质）');
+      return;
+    }
+    // 2. In Web Direct API mode, run strong Vision LLM understanding (text + LaTeX + circuit/physics diagram topology)
+    const res = await api('/api/ocr/image', {
+      method: 'POST',
+      body: JSON.stringify({
+        imageDataUrl: dataUrl,
+        baseUrl: local.baseUrl || undefined,
+        apiKey: local.apiKey || undefined,
+        ocrModel: local.visionModel || undefined,
+      }),
+    });
+    const text = (res.text || '').trim();
+    if (!text) {
+      toast('未识别到有效内容，请换一张更清晰的图片或改用 MCP 伴随直看原图');
+      return;
+    }
+    state.selectionContext = {
+      courseId: state.courseId,
+      navFile: state.navFile || 'photo-ocr',
+      anchor: 'photo-ocr',
+      quote: text,
+    };
+    renderContextBanner();
+    syncActiveContext({ anchor: 'photo-ocr', quote: text, image_path: up.image_path });
+    const cur = $('chatInput').value.trim();
+    $('chatInput').value = cur ? `${cur}\n\n${text}` : `请结合以下拍图识别内容帮我讲解/核验：\n${text}`;
+    $('chatInput').focus();
+    toast(`视觉识别完成（${res.model}），原图与识别结果已同步`);
+  } catch (err) {
+    toast(`拍图 OCR 失败：${err.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origLabel; }
+  }
+}
+
+if ($('ocrPhotoBtn') && $('ocrPhotoInput')) {
+  $('ocrPhotoBtn').addEventListener('click', () => $('ocrPhotoInput').click());
+  $('ocrPhotoInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) runPhotoOcrFile(file);
+  });
+}
+$('chatInput').addEventListener('paste', (e) => {
+  const items = e.clipboardData?.items || [];
+  for (const item of items) {
+    if (item.type && item.type.startsWith('image/')) {
+      e.preventDefault();
+      const file = item.getAsFile();
+      if (file) runPhotoOcrFile(file);
+      return;
+    }
+  }
 });
 $('copyEnvelopeBtn').addEventListener('click', async () => {
   const { text } = await api('/api/harness/envelope', {
@@ -1137,8 +1486,14 @@ function applyCollapseMid(collapsed) {
   try { localStorage.setItem('study_v4_collapse_mid', collapsed ? '1' : '0'); } catch {}
 }
 
-$('modeApiBtn').addEventListener('click', () => applyAiMode('api', true));
-$('modeMcpBtn').addEventListener('click', () => applyAiMode('mcp', true));
+$('modeApiBtn').addEventListener('click', () => {
+  applyAiMode('api', true);
+  applyCollapseMid(false);
+});
+$('modeMcpBtn').addEventListener('click', () => {
+  applyAiMode('mcp', true);
+  applyCollapseMid(true);
+});
 $('companionModeBtn').addEventListener('click', () => {
   applyCollapseMid(!$('workspaceGrid').classList.contains('companion'));
 });
@@ -1181,6 +1536,7 @@ $('saveAiConfigBtn').addEventListener('click', () => {
   const cfg = {
     baseUrl: $('cfgBaseUrl').value.trim(),
     model: $('cfgModel').value.trim(),
+    visionModel: $('cfgVisionModel') ? $('cfgVisionModel').value.trim() : '',
     apiKey: $('cfgApiKey').value.trim(),
   };
   try { localStorage.setItem('study_v4_ai_cfg', JSON.stringify(cfg)); } catch {}
@@ -1213,6 +1569,65 @@ $('copyDshMcpBtn').addEventListener('click', async () => {
   toast('已复制 DSH cordis.patch.yml 片段');
 });
 
+let promptPresetsCache = {};
+
+async function loadPromptProfile() {
+  try {
+    const { profile } = await api('/api/prompt-profile');
+    if (!profile) return;
+    promptPresetsCache = profile.presets || {};
+    if ($('cfgPromptPreset')) $('cfgPromptPreset').value = profile.preset || 'intuition';
+    if ($('cfgSystemPrompt')) $('cfgSystemPrompt').value = profile.system_prompt || '';
+    if ($('cfgCardGuidance')) $('cfgCardGuidance').value = profile.card_guidance || '';
+  } catch {}
+}
+
+if ($('cfgPromptPreset')) {
+  $('cfgPromptPreset').addEventListener('change', (e) => {
+    const p = promptPresetsCache[e.target.value];
+    if (!p) return;
+    if ($('cfgSystemPrompt')) $('cfgSystemPrompt').value = p.system_prompt || '';
+    if ($('cfgCardGuidance')) $('cfgCardGuidance').value = p.card_guidance || '';
+  });
+}
+if ($('cfgSystemPrompt')) {
+  $('cfgSystemPrompt').addEventListener('input', () => {
+    if ($('cfgPromptPreset')) $('cfgPromptPreset').value = 'custom';
+  });
+}
+if ($('savePromptProfileBtn')) {
+  $('savePromptProfileBtn').addEventListener('click', async () => {
+    try {
+      await api('/api/prompt-profile', {
+        method: 'POST',
+        body: JSON.stringify({
+          preset: $('cfgPromptPreset')?.value || 'custom',
+          system_prompt: $('cfgSystemPrompt')?.value || '',
+          card_guidance: $('cfgCardGuidance')?.value || '',
+        }),
+      });
+      toast('提示词已保存（网页直连与 MCP 同步生效）');
+    } catch (err) {
+      toast(`保存提示词失败：${err.message}`);
+    }
+  });
+}
+if ($('resetPromptProfileBtn')) {
+  $('resetPromptProfileBtn').addEventListener('click', async () => {
+    try {
+      const { profile } = await api('/api/prompt-profile/reset', { method: 'POST', body: '{}' });
+      if (profile) {
+        if ($('cfgPromptPreset')) $('cfgPromptPreset').value = profile.preset || 'intuition';
+        if ($('cfgSystemPrompt')) $('cfgSystemPrompt').value = profile.system_prompt || '';
+        if ($('cfgCardGuidance')) $('cfgCardGuidance').value = profile.card_guidance || '';
+      }
+      toast('已恢复默认提示词');
+    } catch (err) {
+      toast(`恢复失败：${err.message}`);
+    }
+  });
+}
+
 (async function init() {
   let savedMode = 'api';
   let savedCollapse = false;
@@ -1221,6 +1636,7 @@ $('copyDshMcpBtn').addEventListener('click', async () => {
     savedCollapse = localStorage.getItem('study_v4_collapse_mid') === '1';
   } catch {}
   await loadDirectAiConfig();
+  await loadPromptProfile();
   applyCollapseMid(savedCollapse);
   applyAiMode(savedMode, false);
   await loadCourses();
@@ -1248,6 +1664,7 @@ window.addEventListener('load', () => {
     mathReady = true;
     renderKatexIn(reader);
     renderKatexIn($('chatMessages'));
+    renderKatexIn($('ledgerList'));
     if (pos) restore(pos);
   }).catch(() => { /* keep readable plain text when offline */ });
 }, { once: true });

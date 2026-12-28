@@ -9,6 +9,7 @@ export function getActiveContext() {
     nav_file: null,
     anchor: '',
     quote: '',
+    image_path: '',
     updated_at: null,
   });
 }
@@ -25,6 +26,7 @@ export function setActiveContext(patch = {}) {
     nav_file: nav !== undefined ? nav : changedCourse ? null : prev.nav_file,
     anchor: patch.anchor !== undefined ? String(patch.anchor || '').trim() : changedDoc ? '' : prev.anchor,
     quote: patch.quote !== undefined ? String(patch.quote || '').trim() : changedAnchor ? '' : prev.quote,
+    image_path: patch.image_path !== undefined ? String(patch.image_path || '').trim() : changedDoc ? '' : (prev.image_path || ''),
     updated_at: new Date().toISOString(),
   };
   writeJsonAtomic(ACTIVE_CONTEXT_PATH, next);

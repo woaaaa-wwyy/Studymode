@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { STUDY_ROOT, ensureDir } from './core/store.mjs';
 import { seedIfEmpty } from './core/seed.mjs';
 import { getActiveContext, setActiveContext } from './core/active-context.mjs';
+import { getPromptProfile, savePromptProfile, resetPromptProfile } from './core/prompt-profile.mjs';
 import {
   listCourses,
   getManifest,
@@ -312,44 +313,44 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (method === 'PATCH' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/cuts\/([^/]+)$/))) {
-      const item = updateCut(m[1], m[2], await readBody(req));
+      const item = updateCut(decodeURIComponent(m[1]), decodeURIComponent(m[2]), await readBody(req));
       if (!item) return sendJson(res, 404, { error: 'Cut not found' });
-      broadcast('ledger:update', { courseId: m[1], kind: 'cuts', item });
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'cuts', item });
       return sendJson(res, 200, { item });
     }
 
     if (method === 'POST' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/suspensions$/))) {
-      const item = addSuspension(m[1], await readBody(req));
-      broadcast('ledger:update', { courseId: m[1], kind: 'suspensions', item });
+      const item = addSuspension(decodeURIComponent(m[1]), await readBody(req));
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'suspensions', item });
       return sendJson(res, 201, { item });
     }
 
     if (method === 'PATCH' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/suspensions\/([^/]+)$/))) {
-      const item = updateSuspension(m[1], m[2], await readBody(req));
+      const item = updateSuspension(decodeURIComponent(m[1]), decodeURIComponent(m[2]), await readBody(req));
       if (!item) return sendJson(res, 404, { error: 'Suspension not found' });
-      broadcast('ledger:update', { courseId: m[1], kind: 'suspensions', item });
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'suspensions', item });
       return sendJson(res, 200, { item });
     }
 
     if (method === 'POST' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/scopes$/))) {
-      const item = addScope(m[1], await readBody(req));
-      broadcast('ledger:update', { courseId: m[1], kind: 'scopes', item });
+      const item = addScope(decodeURIComponent(m[1]), await readBody(req));
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'scopes', item });
       return sendJson(res, 201, { item });
     }
 
     if (method === 'PATCH' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/scopes\/([^/]+)$/))) {
-      const item = updateScope(m[1], m[2], await readBody(req));
+      const item = updateScope(decodeURIComponent(m[1]), decodeURIComponent(m[2]), await readBody(req));
       if (!item) return sendJson(res, 404, { error: 'Scope not found' });
-      broadcast('ledger:update', { courseId: m[1], kind: 'scopes', item });
+      broadcast('ledger:update', { courseId: decodeURIComponent(m[1]), kind: 'scopes', item });
       return sendJson(res, 200, { item });
     }
 
     if (method === 'GET' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/artifacts$/))) {
-      return sendJson(res, 200, { artifacts: listArtifacts(m[1]) });
+      return sendJson(res, 200, { artifacts: listArtifacts(decodeURIComponent(m[1])) });
     }
 
     if (method === 'GET' && (m = pathname.match(/^\/api\/ledger\/([^/]+)\/artifacts\/([^/]+)$/))) {
-      const art = readArtifact(m[1], m[2]);
+      const art = readArtifact(decodeURIComponent(m[1]), decodeURIComponent(m[2]));
       if (!art) return sendJson(res, 404, { error: 'Artifact not found' });
       return sendJson(res, 200, { artifact: art });
     }
@@ -380,6 +381,21 @@ const server = http.createServer(async (req, res) => {
     if (method === 'POST' && pathname === '/api/active-context') {
       const activeContext = setActiveContext(await readBody(req));
       return sendJson(res, 200, { activeContext });
+    }
+
+    // --- Editable AI Prompt Profile (shared by Web Direct API & MCP) ---
+    if (method === 'GET' && pathname === '/api/prompt-profile') {
+      return sendJson(res, 200, { profile: getPromptProfile() });
+    }
+
+    if (method === 'POST' && pathname === '/api/prompt-profile') {
+      const profile = savePromptProfile(await readBody(req));
+      return sendJson(res, 200, { profile });
+    }
+
+    if (method === 'POST' && pathname === '/api/prompt-profile/reset') {
+      const profile = resetPromptProfile();
+      return sendJson(res, 200, { profile });
     }
 
     // --- AI Harness Relay Routes ---
@@ -455,11 +471,15 @@ const server = http.createServer(async (req, res) => {
       if (courseId) {
         try {
           const lg = getFullLedger(courseId);
-          const openSusp = (lg.suspensions || []).filter((s) => s.status !== 'resolved').slice(0, 3);
-          const cuts = (lg.cuts || []).slice(0, 3);
+          const openSusp = (lg.suspensions || []).filter((s) => s.status !== 'resolved').slice(0, 4);
+          const cuts = (lg.cuts || []).slice(0, 4);
+          const scopes = (lg.scopes || []).slice(0, 4);
+          const arts = (lg.artifacts || []).slice(0, 4);
           const parts = [];
-          if (cuts.length) parts.push('已有概念切分: ' + cuts.map((c) => c.title).join('；'));
-          if (openSusp.length) parts.push('待解决疑问: ' + openSusp.map((s) => s.question).join('；'));
+          if (cuts.length) parts.push('已有概念切分: ' + cuts.map((c) => `[${c.id}] ${c.title}`).join('；'));
+          if (openSusp.length) parts.push('待解决疑问: ' + openSusp.map((s) => `[${s.id}] ${s.question}`).join('；'));
+          if (scopes.length) parts.push('已有适用边界: ' + scopes.map((s) => `[${s.id}] ${s.claim}`).join('；'));
+          if (arts.length) parts.push('已有产物: ' + arts.map((a) => `[${a.id}] ${a.title}`).join('；'));
           ledgerSummary = parts.join('\n');
         } catch {}
       }
@@ -471,13 +491,22 @@ const server = http.createServer(async (req, res) => {
         verify: '当前模式【推导与判题核验】：逐行检查学生的推理步骤，区分“思路正确但笔误”与“前置概念缺失”，指出具体出错步。',
       };
       const modeHint = modeInstructions[body.action] || modeInstructions.probe;
+      const promptProfile = getPromptProfile();
+      const baseSysPrompt = String(body.customPrompt || promptProfile.system_prompt || '').trim();
+      const cardGuide = promptProfile.card_guidance ? `\n卡片沉淀质量要求：${promptProfile.card_guidance}` : '';
 
       const sysPrompt =
-        '你是高校专业课精读与研究级学习导师。请严格遵守以下原则：\n' +
-        '1. 优先依据提供的教材原文片段作答，每条关键结论标注页码锚点（如 [p22]）；若超出教材片段范围，必须显式标明「[无材料支撑]」后再补充严谨说明；\n' +
-        '2. 数学公式统一使用标准 LaTeX（行内 $...$，独立公式 $$...$$）；\n' +
-        '3. ' + modeHint + '\n' +
-        '4. 表达精炼清晰，先给核心直觉或关键一步，不堆砌空话。';
+        baseSysPrompt +
+        '\n\n' +
+        modeHint +
+        cardGuide +
+        '\n\n自动卡片沉淀协议：当学生明确要求「沉淀/记录/记成卡片/存到右侧」或本轮讨论形成了清晰的概念切分、悬置疑问、边界条件或反例推导时，请在回复最末尾附加一个 ```study-ledger 代码块，内容为合法 JSON 数组（最多 3 条），每项格式为：\n' +
+        '   - {"kind":"cut","title":"标题","axis":"切分主轴","parts":["维度1","维度2"],"rationale":"动机","anchors":["p22"]}\n' +
+        '   - {"kind":"suspension","question":"悬置问题","tension":"直觉冲突","anchors":["p21"]}\n' +
+        '   - {"kind":"scope","claim":"命题","valid_domain":"成立前提","failure_modes":["失效情形"],"counterexamples":["反例"],"anchors":["p22"]}\n' +
+        '   - {"kind":"artifact","title":"产物标题","artifact_kind":"derivation|counterexample|note","body":"含LaTeX公式的Markdown正文","anchors":["p22"]}\n' +
+        '   - 可选关联现有卡片：{"kind":"relation","from_id":"$last","to_id":"已有卡片ID","relation":"supports|resolves|refutes|derived_from|supersedes","note":"关联说明"}\n' +
+        '   （普通追问不需要强制沉淀，仅在学生要求或确有高价值结论时输出该代码块。）';
 
       const userContent = [
         `课程: ${courseId || '未指定'} | 文档: ${body.navFile || '未指定'} | 锚点: ${body.anchor || '无'}`,
@@ -514,13 +543,161 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 502, { error: `上游模型返回 HTTP ${llmRes.status}: ${errTxt.slice(0, 200)}` });
       }
       const llmJson = await llmRes.json();
-      const reply = llmJson.choices?.[0]?.message?.content || '';
+      const rawReply = llmJson.choices?.[0]?.message?.content || '';
+      const recorded = [];
+      let cleanReply = rawReply;
+      const defaultAnchors = body.anchor ? [body.anchor] : citedUnits.slice(0, 1).map((u) => u.md_anchor).filter(Boolean);
+
+      if (courseId && rawReply) {
+        const blockRe = /```study-ledger\s*([\s\S]*?)```/gi;
+        let match;
+        let lastCreatedId = null;
+        while ((match = blockRe.exec(rawReply)) !== null) {
+          try {
+            const parsed = JSON.parse(match[1].trim());
+            const actions = Array.isArray(parsed) ? parsed : [parsed];
+            for (const act of actions.slice(0, 5)) {
+              if (!act || typeof act !== 'object') continue;
+              const k = String(act.kind || '').toLowerCase();
+              const anchors = act.anchors && act.anchors.length ? act.anchors : defaultAnchors;
+              if (k === 'cut') {
+                const item = addCut(courseId, { ...act, anchors });
+                lastCreatedId = item.id;
+                recorded.push({ tab: 'cuts', id: item.id, title: item.title });
+                broadcast('ledger:update', { courseId, kind: 'cuts', item });
+              } else if (k === 'suspension') {
+                const item = addSuspension(courseId, { ...act, anchors });
+                lastCreatedId = item.id;
+                recorded.push({ tab: 'suspensions', id: item.id, title: item.question });
+                broadcast('ledger:update', { courseId, kind: 'suspensions', item });
+              } else if (k === 'scope') {
+                const item = addScope(courseId, { ...act, anchors, author: 'ai', verified: false });
+                lastCreatedId = item.id;
+                recorded.push({ tab: 'scopes', id: item.id, title: item.claim });
+                broadcast('ledger:update', { courseId, kind: 'scopes', item });
+              } else if (k === 'artifact') {
+                const item = saveArtifact(courseId, {
+                  title: act.title || 'AI 沉淀产物',
+                  kind: act.artifact_kind || act.type || 'note',
+                  body: act.body || '',
+                  anchors,
+                  author: 'ai',
+                  verified: false,
+                });
+                lastCreatedId = item.id;
+                recorded.push({ tab: 'artifacts', id: item.id, title: item.title });
+                broadcast('ledger:update', { courseId, kind: 'artifacts', item });
+              } else if (k === 'relation') {
+                const fromId = act.from_id === '$last' ? lastCreatedId : act.from_id;
+                const toId = act.to_id === '$last' ? lastCreatedId : act.to_id;
+                if (fromId && toId && fromId !== toId) {
+                  const rel = addRelation(courseId, {
+                    from_id: fromId,
+                    to_id: toId,
+                    relation: act.relation || 'relates',
+                    note: act.note || '',
+                  });
+                  broadcast('ledger:update', { courseId, kind: 'relations', item: rel });
+                }
+              }
+            }
+          } catch {
+            // Ignore malformed JSON block without failing the chat reply
+          }
+        }
+        cleanReply = rawReply.replace(blockRe, '').trim();
+      }
+
       return sendJson(res, 200, {
         ok: true,
-        reply,
+        reply: cleanReply || rawReply,
         model,
         citedUnits: citedUnits.map((u) => ({ unit_id: u.unit_id, title: u.title, anchor: u.md_anchor })),
+        recorded,
       });
+    }
+
+    // --- Save Raw Uploaded Photo to Local Uploads + Sync to MCP Active Context ---
+    if (method === 'POST' && pathname === '/api/uploads/image') {
+      const body = await readBody(req);
+      const imageDataUrl = String(body.imageDataUrl || '').trim();
+      const mImg = imageDataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif|bmp);base64,(.+)$/i);
+      if (!mImg) {
+        return sendJson(res, 400, { error: '请上传有效的图片文件（PNG / JPG / WEBP）' });
+      }
+      const ext = mImg[1].toLowerCase() === 'jpeg' ? 'jpg' : mImg[1].toLowerCase();
+      const buf = Buffer.from(mImg[2], 'base64');
+      if (buf.length > 7 * 1024 * 1024) {
+        return sendJson(res, 413, { error: '图片超过 7 MB，请压缩后再上传' });
+      }
+      const upDir = ensureDir(path.join(STUDY_ROOT, 'uploads'));
+      const fname = `photo-${Date.now()}.${ext}`;
+      const absPath = path.join(upDir, fname);
+      fs.writeFileSync(absPath, buf);
+      const relPath = `uploads/${fname}`;
+      setActiveContext({
+        anchor: 'photo-upload',
+        image_path: relPath,
+        ...(body.quote ? { quote: String(body.quote) } : {}),
+      });
+      return sendJson(res, 200, { ok: true, image_path: relPath, abs_path: absPath, bytes: buf.length });
+    }
+
+    // --- Instant Photo / Screenshot OCR & Visual Understanding (Vision LLM -> Markdown + LaTeX) ---
+    if (method === 'POST' && pathname === '/api/ocr/image') {
+      const body = await readBody(req);
+      const imageDataUrl = String(body.imageDataUrl || '').trim();
+      if (!/^data:image\/(png|jpeg|jpg|webp|gif|bmp);base64,/i.test(imageDataUrl)) {
+        return sendJson(res, 400, { error: '请上传有效的图片文件（PNG / JPG / WEBP）' });
+      }
+      const { apiKey, baseUrl } = resolveDirectLlm({
+        baseUrl: body.baseUrl || process.env.FORGE_OCR_BASE || DEFAULT_LLM_BASE,
+        apiKey: body.apiKey || process.env.FORGE_OCR_KEY || '',
+        model: body.ocrModel || process.env.FORGE_OCR_MODEL || '',
+      });
+      if (!apiKey) {
+        return sendJson(res, 400, {
+          error: '未配置视觉模型的 API Key：请在「⚙ 设置」中填写 API Key，或切到「MCP 伴随」直接把原图传给外部多模态 Agent。',
+        });
+      }
+      const ocrModel =
+        String(body.ocrModel || '').trim() ||
+        process.env.FORGE_OCR_MODEL ||
+        (isLocalBaseUrl(baseUrl) ? 'qwen2.5vl:7b' : 'Qwen/Qwen2.5-VL-72B-Instruct');
+      const ocrPrompt =
+        String(body.prompt || '').trim() ||
+        '请准确识别并理解这张学习照片/截图的内容，输出干净 Markdown（不要用 ```markdown 包裹）：\n' +
+        '1. 逐字转写题目文字、已知条件与推导步骤，数学公式统一用标准 LaTeX（行内 $...$，独立 $$...$$）；\n' +
+        '2. 若图中包含物理受力图、电路图、光路图或几何图形，请额外用【图示结构】小节清晰描述元件/物体的连接拓扑（串并联关系、节点编号、电源极性、受力方向、夹角与坐标标注等），不要遗漏关键视觉信息；\n' +
+        '3. 严格忠实于原图，不编造图中不存在的数据。';
+
+      const llmRes = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model: ocrModel,
+          temperature: 0.1,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: ocrPrompt },
+                { type: 'image_url', image_url: { url: imageDataUrl } },
+              ],
+            },
+          ],
+        }),
+      });
+      if (!llmRes.ok) {
+        const errTxt = await llmRes.text().catch(() => '');
+        return sendJson(res, 502, { error: `视觉 OCR 返回 HTTP ${llmRes.status}: ${errTxt.slice(0, 200)}` });
+      }
+      const llmJson = await llmRes.json();
+      const text = String(llmJson.choices?.[0]?.message?.content || '')
+        .replace(/^```(?:markdown|md)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      return sendJson(res, 200, { ok: true, text, model: ocrModel });
     }
 
     // --- KB Forge Studio Routes (Standalone One-Time Textbook Processing) ---

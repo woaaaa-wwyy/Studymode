@@ -181,17 +181,18 @@ def main():
                             'caption': caption,
                         })
                         fig_refs.append(fig_id)
-            else:
+            elif not needs_ocr:
                 fig_idx = 0
+                page_area = max(1.0, page.rect.width * page.rect.height)
                 for img in page.get_image_info(xrefs=True):
                     bbox = img.get('bbox')
                     if not bbox:
                         continue
                     w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
-                    # Skip tiny icons and full-page scan bitmaps
+                    # Skip tiny icons and full-page / near-full-page scan bitmaps
                     if w < 60 or h < 45:
                         continue
-                    if w > page.rect.width * 0.92 and h > page.rect.height * 0.92:
+                    if (w * h) / page_area > 0.55 or (w > page.rect.width * 0.78 and h > page.rect.height * 0.72):
                         continue
                     fig_idx += 1
                     fig_id = f'fig_p{pno}_{fig_idx}'

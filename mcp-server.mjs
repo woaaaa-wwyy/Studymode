@@ -22,7 +22,11 @@ import {
   addRelation,
   addPinned,
 } from './core/ledger.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { STUDY_ROOT } from './core/store.mjs';
 import { getActiveContext } from './core/active-context.mjs';
+import { getPromptProfile } from './core/prompt-profile.mjs';
 
 seedIfEmpty();
 
@@ -186,10 +190,33 @@ function handleToolCall(name, args = {}) {
     }
     const ledger = getFullLedger(courseId);
     const units = ctx.quote ? searchUnits(courseId, { q: ctx.quote.slice(0, 80), limit: 4 }) : [];
+    const pp = getPromptProfile();
+    let mcpImage = null;
+    if (ctx.image_path) {
+      const resolved = path.resolve(STUDY_ROOT, ctx.image_path);
+      const uploadsRoot = path.resolve(STUDY_ROOT, 'uploads');
+      if (resolved.startsWith(uploadsRoot + path.sep) && fs.existsSync(resolved)) {
+        const stat = fs.statSync(resolved);
+        if (stat.size > 0 && stat.size <= 5 * 1024 * 1024) {
+          const ext = path.extname(resolved).toLowerCase().replace('.', '');
+          const mimeMap = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+          mcpImage = {
+            data: fs.readFileSync(resolved).toString('base64'),
+            mimeType: mimeMap[ext] || 'image/png',
+          };
+        }
+      }
+    }
     return {
       ok: true,
       active_context: { ...ctx, course_id: courseId },
+      prompt_profile: {
+        preset: pp.preset,
+        system_prompt: pp.system_prompt,
+        card_guidance: pp.card_guidance,
+      },
       matched_units: units,
+      ...(mcpImage ? { _mcpImage: mcpImage } : {}),
       active_ledger: {
         cuts: ledger.cuts.slice(0, 5),
         open_suspensions: ledger.suspensions.filter((s) => s.status === 'open' || s.status === 'probing').slice(0, 6),
@@ -381,11 +408,17 @@ function handleRequest(msg) {
     }
     if (method === 'tools/call') {
       const data = handleToolCall(params?.name, params?.arguments || {});
+      const mcpImage = data && data._mcpImage ? data._mcpImage : null;
+      const cleanData = mcpImage ? { ...data, _mcpImage: undefined } : data;
+      const content = [{ type: 'text', text: JSON.stringify(cleanData, null, 2) }];
+      if (mcpImage) {
+        content.push({ type: 'image', data: mcpImage.data, mimeType: mcpImage.mimeType });
+      }
       return sendMessage({
         jsonrpc: '2.0',
         id,
         result: {
-          content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+          content,
           ...(data && data.ok === false ? { isError: true } : {}),
         },
       });

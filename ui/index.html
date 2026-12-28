@@ -71,6 +71,14 @@
               <option value="qwen-plus"></option>
               <option value="qwen2.5:7b"></option>
             </datalist>
+            <label>视觉理解模型（拍图/电路/物理图，可选）<input id="cfgVisionModel" type="text" list="visionPresets" placeholder="Qwen/Qwen2.5-VL-72B-Instruct（MCP模式直传原图免配置）" /></label>
+            <datalist id="visionPresets">
+              <option value="Qwen/Qwen2.5-VL-72B-Instruct"></option>
+              <option value="Pro/Qwen/Qwen2.5-VL-72B-Instruct"></option>
+              <option value="Qwen/Qwen3-VL-32B-Instruct"></option>
+              <option value="Qwen/Qwen3-VL-8B-Instruct"></option>
+              <option value="qwen2.5vl:7b"></option>
+            </datalist>
             <label>API Key<input id="cfgApiKey" type="password" placeholder="sk-... / pk-...（本地 Ollama 可留空）" /></label>
           </div>
           <div class="settings-actions">
@@ -89,7 +97,33 @@
         </section>
 
         <section class="settings-sec">
-          <h4>3. 界面布局偏好</h4>
+          <h4>3. AI 提示词与输出风格（可自由编辑 · 网页直连与 MCP 共享）</h4>
+          <p class="settings-desc">先选一个默认风格预设，再直接修改下方提示词文本，控制 AI 的讲解口吻、严谨度与卡片质量。保存后本地生效，外部 MCP 也会读取同一份规范。</p>
+          <div class="settings-grid">
+            <label>快捷风格预设
+              <select id="cfgPromptPreset">
+                <option value="intuition">直觉优先 · 说人话（默认）</option>
+                <option value="rigorous">严谨证明 · 逐行推导</option>
+                <option value="exam">应试排雷 · 专找反例</option>
+                <option value="close-read">原著精读 · 术语对照</option>
+                <option value="custom">自定义提示词</option>
+              </select>
+            </label>
+            <label>主系统提示词（控制语言风格与教学深度）
+              <textarea id="cfgSystemPrompt" rows="5" placeholder="可自由编辑 AI 的讲解口吻、结构与严谨度要求…"></textarea>
+            </label>
+            <label>卡片沉淀质量要求（控制右侧卡片精炼度）
+              <textarea id="cfgCardGuidance" rows="2" placeholder="例如：标题直观、每条只留最核心边界或反例…"></textarea>
+            </label>
+          </div>
+          <div class="settings-actions">
+            <button id="savePromptProfileBtn" class="btn-primary">保存提示词</button>
+            <button id="resetPromptProfileBtn" class="btn-ghost">恢复默认</button>
+          </div>
+        </section>
+
+        <section class="settings-sec">
+          <h4>4. 界面布局偏好</h4>
           <div class="settings-actions">
             <label class="inline-check"><input id="chkCollapseMid" type="checkbox" /> 折叠中栏（两栏精简视图，方便并排摆放外部对话窗口）</label>
           </div>
@@ -143,9 +177,11 @@
             <option value="recut">换一种切法 (recut)</option>
             <option value="verify">推导/代码核验 (verify)</option>
           </select>
+          <button id="ocrPhotoBtn" class="btn-secondary" title="上传照片或直接在输入框 Ctrl+V 粘贴截图，自动识别文字与公式">📷 传图 OCR</button>
+          <input id="ocrPhotoInput" type="file" accept="image/*" class="hidden" />
           <button id="copyEnvelopeBtn" class="btn-secondary" title="复制完整认识论上下文包到剪贴板，贴入任意 Harness">复制上下文包</button>
         </div>
-        <textarea id="chatInput" rows="3" placeholder="输入你的问题、直觉冲突或待验证猜想… (Ctrl+Enter 发送)"></textarea>
+        <textarea id="chatInput" rows="3" placeholder="输入问题、直觉冲突，或直接 Ctrl+V 粘贴题目/板书截图自动 OCR… (Ctrl+Enter 发送)"></textarea>
         <div class="composer-footer">
           <span id="harnessHint" class="hint-text"></span>
           <button id="sendChatBtn" class="btn-primary">发送提问</button>

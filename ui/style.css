@@ -380,6 +380,42 @@ button { font-family: inherit; cursor: pointer; }
 .btn-tiny:hover { color: var(--accent); border-color: var(--accent); }
 .pill-muted { font-size: 11px; color: var(--ink-muted); background: var(--surface-alt); padding: 2px 8px; border-radius: 999px; }
 
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 4px; }
+.card-head-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.card-body p { margin: 2px 0; }
+.card-body ul { margin: 3px 0 3px 16px; padding: 0; }
+.form-btn-row { display: flex; gap: 6px; align-items: center; }
+.rel-inline-form {
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rel-inline-form select, .rel-inline-form input {
+  width: 100%;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #fff;
+}
+.rel-inline-actions { display: flex; gap: 6px; align-items: center; }
+.auto-recorded-bar { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 4px; }
+.recorded-chip {
+  font-size: 11px;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  padding: 2px 9px;
+  cursor: pointer;
+}
+.recorded-chip:hover { background: #d1fae5; }
+
 /* Floating Selection Toolbar */
 .selection-bar {
   position: fixed;
